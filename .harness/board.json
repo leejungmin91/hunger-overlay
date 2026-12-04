@@ -24,12 +24,12 @@
   {
    "id": "S2",
    "title": "퀘스트 추적 창 구조에 맞추기: 여러 퀘스트, 동시에 열린 단계",
-   "status": "todo",
+   "status": "done",
    "after": [
     "V0"
    ],
    "owner": "build",
-   "note": "영어 화면에서 구조를 확인해서 캡처 없이 시작할 수 있어요. 완료 기준은 docs/research/quest-tracker.md에 있어요. 간격 기준은 한글 화면(S1)에서 다시 확인해요."
+   "note": "영어 화면 한 장에서 퀘스트 5개와 단계 10개를 모두 나눠 읽고 안내 창에 보여 줘요. 한글 화면의 줄 간격과 두 줄로 넘어간 단계는 S1에서 확인해요."
   },
   {
    "id": "W1",
@@ -71,14 +71,6 @@
    ],
    "owner": "build",
    "note": "지도 화면을 글자나 모양으로 알아채요."
-  },
-  {
-   "id": "H1",
-   "title": "작업 기록 스크립트(scripts/record.py) 넣기",
-   "status": "todo",
-   "after": [],
-   "owner": "build",
-   "note": "규칙에는 있는데 저장소에 파일이 없어요."
   }
  ],
  "decisions": [

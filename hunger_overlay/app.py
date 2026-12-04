@@ -1,10 +1,14 @@
 import sys
 
 from PyQt6.QtCore import QObject, QPointF, QRectF, Qt, QThread, QTimer, pyqtSignal
-from PyQt6.QtGui import QAction, QColor, QFont, QGuiApplication, QIcon, QPainter, QPen, QPixmap
+from PyQt6.QtGui import QAction, QColor, QFont, QFontMetrics, QIcon, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 
 from . import match, ocr, store
+
+MARGIN = 12
+ROW = 18
+MAP_MIN = 140
 
 
 class Worker(QObject):
@@ -19,7 +23,8 @@ class Worker(QObject):
         try:
             if self.reader is None:
                 self.reader = ocr.Reader(self.config["language"])
-            self.done.emit(match.find_all(self.reader.lines(image), store.load_quests()))
+            blocks = match.split(self.reader.rows(image))
+            self.done.emit(match.find_all(blocks, store.load_quests()))
         except Exception as error:
             self.done.emit(error)
 
@@ -30,7 +35,6 @@ class Panel(QWidget):
     def __init__(self, config):
         super().__init__()
         self.config = config
-        self.result = None
         self.results = []
         self.message = "퀘스트 창을 찾는 중"
         self.setWindowFlags(
@@ -74,15 +78,13 @@ class Panel(QWidget):
         self.busy = False
         if isinstance(result, Exception):
             self.message = f"읽기 오류: {result}"
-            self.result = None
+            self.results = []
         elif result:
             self.empty = 0
             self.results = result
-            self.result = result[0]
         else:
             self.empty += 1
             if self.empty >= 3:
-                self.result = None
                 self.results = []
                 self.message = "퀘스트 창을 찾는 중"
         self.update()
@@ -94,59 +96,75 @@ class Panel(QWidget):
 
     def paintEvent(self, event):
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(16, 16, 18, 205))
-        painter.drawRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), 8, 8)
-        width = self.width() - 24
-        y = 12
-        if self.result is None:
-            painter.setPen(QColor(200, 200, 200))
-            painter.setFont(QFont("Malgun Gothic", 10))
-            painter.drawText(QRectF(12, y, width, 40), int(Qt.TextFlag.TextWordWrap), self.message)
-            return
-        quest = self.result.quest
-        objectives = quest.get("objectives", [])
-        index = self.result.objective_index
-        objective = objectives[index] if 0 <= index < len(objectives) else None
-        painter.setPen(QColor(236, 200, 120))
-        painter.setFont(QFont("Malgun Gothic", 11, QFont.Weight.Bold))
-        painter.drawText(QRectF(12, y, width, 22), int(Qt.AlignmentFlag.AlignLeft), quest["name"])
-        y += 26
+        draw(painter, self.width(), self.height(), self.results, self.message, self.config["map_size"])
+
+
+def first_map(results):
+    for result in results:
+        for step in result.steps:
+            objective = result.quest["objectives"][step.index]
+            path = store.map_image(objective.get("map"))
+            if path is not None and objective.get("x") is not None:
+                return objective["map"], path
+    return None, None
+
+
+def draw(painter, width, height, results, message, map_size):
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QColor(16, 16, 18, 205))
+    painter.drawRoundedRect(QRectF(1, 1, width - 2, height - 2), 8, 8)
+    inner = width - 2 * MARGIN
+    if not results:
+        painter.setPen(QColor(200, 200, 200))
         painter.setFont(QFont("Malgun Gothic", 10))
-        painter.setPen(QColor(235, 235, 235))
-        if objective is None:
-            painter.drawText(QRectF(12, y, width, 40), int(Qt.TextFlag.TextWordWrap), "지금 단계를 못 읽었어요")
-            return
-        step = f"{index + 1}/{len(objectives)}  {objective['text']}"
-        if self.result.progress:
-            step += f"  ({self.result.progress[0]}/{self.result.progress[1]})"
-        painter.drawText(QRectF(12, y, width, 40), int(Qt.TextFlag.TextWordWrap), step)
-        y += 44
-        if objective.get("note"):
-            painter.setPen(QColor(170, 200, 170))
-            painter.drawText(QRectF(12, y, width, 40), int(Qt.TextFlag.TextWordWrap), objective["note"])
-            y += 44
-        painter.setPen(QColor(150, 150, 150))
-        for other in self.results[1:4]:
-            steps = other.quest.get("objectives", [])
-            text = steps[other.objective_index]["text"] if 0 <= other.objective_index < len(steps) else ""
-            painter.drawText(QRectF(12, y, width, 20), int(Qt.AlignmentFlag.AlignLeft), f"{other.quest['name']}: {text}")
-            y += 22
-        path = store.map_image(objective.get("map"))
-        if path is None or objective.get("x") is None:
-            return
-        size = self.config["map_size"]
-        picture = QPixmap(str(path)).scaled(
-            size, size, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
-        )
-        painter.drawPixmap(12, y, picture)
-        point = QPointF(12 + picture.width() * objective["x"], y + picture.height() * objective["y"])
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.setPen(QPen(QColor(0, 0, 0), 5))
+        painter.drawText(QRectF(MARGIN, MARGIN, inner, 40), int(Qt.TextFlag.TextWordWrap), message)
+        return
+    name, path = first_map(results)
+    room = height - 2 * MARGIN
+    rows = sum(1 + len(group.lines) for group in match.fit(results, 1000))
+    size = min(map_size, max(MAP_MIN, room - rows * ROW - MARGIN)) if path else 0
+    groups = match.fit(results, (room - (size + MARGIN if path else 0)) // ROW)
+    spots = []
+    y = MARGIN
+
+    def write(text, left, color, bold=False):
+        font = QFont("Malgun Gothic", 10, QFont.Weight.Bold if bold else QFont.Weight.Normal)
+        painter.setFont(font)
+        painter.setPen(color)
+        space = inner - left
+        text = QFontMetrics(font).elidedText(text, Qt.TextElideMode.ElideRight, space)
+        painter.drawText(QRectF(MARGIN + left, y, space, ROW), int(Qt.AlignmentFlag.AlignVCenter), text)
+
+    for group in groups:
+        quest = group.result.quest
+        write(quest["name"] + (f"  +{group.hidden}" if group.hidden else ""), 0, QColor(236, 200, 120), True)
+        y += ROW
+        for kind, value in group.lines:
+            if kind == "note":
+                write(value, 20, QColor(170, 200, 170))
+            else:
+                objective = quest["objectives"][value.index]
+                if path and objective.get("map") == name and objective.get("x") is not None:
+                    spots.append(objective)
+                    write(str(len(spots)), 4, QColor(255, 110, 110), True)
+                amount = f"  {value.progress[0]}/{value.progress[1]}" if value.progress else ""
+                write(objective["text"] + amount, 20, QColor(235, 235, 235))
+            y += ROW
+    if not path:
+        return
+    picture = QPixmap(str(path)).scaled(
+        inner, size, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+    )
+    top = y + MARGIN
+    painter.drawPixmap(MARGIN, top, picture)
+    painter.setFont(QFont("Malgun Gothic", 8, QFont.Weight.Bold))
+    for number, spot in enumerate(spots, 1):
+        point = QPointF(MARGIN + picture.width() * spot["x"], top + picture.height() * spot["y"])
+        painter.setPen(QPen(QColor(255, 255, 255), 2))
+        painter.setBrush(QColor(200, 40, 40))
         painter.drawEllipse(point, 9, 9)
-        painter.setPen(QPen(QColor(255, 70, 70), 3))
-        painter.drawEllipse(point, 9, 9)
+        painter.drawText(QRectF(point.x() - 9, point.y() - 9, 18, 18), int(Qt.AlignmentFlag.AlignCenter), str(number))
 
 
 def run():

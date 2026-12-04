@@ -1,5 +1,7 @@
 import numpy
 
+from .match import Row
+
 
 class Reader:
     def __init__(self, language="korean"):
@@ -15,7 +17,7 @@ class Reader:
             }
         )
 
-    def lines(self, image, min_confidence=0.5):
+    def rows(self, image, min_confidence=0.5):
         found = self.engine(image)
         if found.txts is None:
             return []
@@ -35,7 +37,9 @@ def join_rows(boxes):
             rows[-1]["parts"].append((left, text))
         else:
             rows.append({"top": top, "bottom": bottom, "parts": [(left, text)]})
-    return [" ".join(text for _, text in sorted(row["parts"])) for row in rows]
+    return [
+        Row(" ".join(text for _, text in sorted(row["parts"])), (row["top"] + row["bottom"]) / 2) for row in rows
+    ]
 
 
 def to_array(image):

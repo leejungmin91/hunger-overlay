@@ -1,6 +1,7 @@
 import re
 from dataclasses import dataclass
 from difflib import SequenceMatcher
+from typing import NamedTuple
 
 PROGRESS = re.compile(r"(\d+)\s*/\s*(\d+)")
 
@@ -30,64 +31,133 @@ def progress(text):
     return int(found.group(1)), int(found.group(2))
 
 
+class Row(NamedTuple):
+    text: str
+    middle: float
+
+
+@dataclass
+class Step:
+    index: int
+    score: float
+    progress: tuple | None
+
+    @property
+    def finished(self):
+        return self.progress is not None and self.progress[0] >= self.progress[1]
+
+
 @dataclass
 class Result:
     quest: dict
-    quest_score: float
-    objective_index: int
-    objective_score: float
-    progress: tuple | None
+    score: float
+    steps: list
 
 
-def best(lines, candidates):
-    top = (0.0, -1, "")
-    for line in lines:
-        for index, candidate in enumerate(candidates):
-            score = similarity(line, candidate)
-            if score > top[0]:
-                top = (score, index, line)
-    return top
+@dataclass
+class Group:
+    result: Result
+    lines: list
+    hidden: int
 
 
-def find_all(lines, quests, quest_threshold=0.72, objective_threshold=0.6):
-    lines = [line for line in lines if readable(line)]
-    if not lines or not quests:
+def split(rows, wide=1.35):
+    rows = sorted((row for row in rows if readable(row.text)), key=lambda row: row.middle)
+    if not rows:
         return []
-    names = [quest["name"] for quest in quests]
-    blocks = []
+    gaps = [below.middle - above.middle for above, below in zip(rows, rows[1:])]
+    usual = sorted(gaps)[(len(gaps) - 1) // 4] if gaps else 0.0
+    blocks = [[rows[0].text]]
+    for gap, row in zip(gaps, rows[1:]):
+        if gap > usual * wide:
+            blocks.append([row.text])
+        else:
+            blocks[-1].append(row.text)
+    return blocks
+
+
+def best(line, candidates):
+    scores = [similarity(line, candidate) for candidate in candidates]
+    if not scores:
+        return 0.0, -1
+    top = max(scores)
+    return top, scores.index(top)
+
+
+def read_steps(lines, quest, threshold):
+    texts = [objective["text"] for objective in quest.get("objectives", [])]
+    steps = {}
     for line in lines:
-        score, index, _ = best([line], names)
-        if blocks and score < 1.0:
-            own = [o["text"] for o in quests[blocks[-1][0]].get("objectives", [])]
-            if own and best([line], own)[0] >= max(score, objective_threshold):
-                blocks[-1][2].append(line)
-                continue
-        if score >= quest_threshold:
-            blocks.append([index, score, []])
-        elif blocks:
-            blocks[-1][2].append(line)
-    results, seen = [], set()
-    for index, score, rest in blocks:
-        if index in seen:
-            continue
-        seen.add(index)
-        quest = quests[index]
-        texts = [o["text"] for o in quest.get("objectives", [])]
-        chosen = None
-        for line in rest:
-            o_score, o_index, _ = best([line], texts) if texts else (0.0, -1, "")
-            if o_score < objective_threshold:
-                continue
-            done = progress(line)
-            candidate = Result(quest, score, o_index, o_score, done)
-            if done is None or done[0] < done[1]:
-                chosen = candidate
-                break
-            chosen = chosen or candidate
-        results.append(chosen or Result(quest, score, -1, 0.0, None))
-    return results
+        score, index = best(line, texts)
+        if score >= threshold and (index not in steps or score > steps[index].score):
+            steps[index] = Step(index, score, progress(line))
+    found = [steps[index] for index in sorted(steps)]
+    return [step for step in found if not step.finished] or found
 
 
-def find(lines, quests, quest_threshold=0.72, objective_threshold=0.6):
-    found = find_all(lines, quests, quest_threshold, objective_threshold)
-    return found[0] if found else None
+def rejoin(blocks, quests, quest_threshold=0.72, step_threshold=0.8):
+    names = [quest["name"] for quest in quests]
+    joined, above = [], None
+    for block in blocks:
+        score, index = best(block[0], names)
+        if above is not None:
+            texts = [objective["text"] for objective in above.get("objectives", [])]
+            step_score = best(block[0], texts)[0]
+            if step_score >= step_threshold and step_score > score:
+                joined[-1] = joined[-1] + block
+                continue
+        joined.append(block)
+        above = quests[index] if score >= quest_threshold else None
+    return joined
+
+
+def find_all(blocks, quests, quest_threshold=0.72, objective_threshold=0.6):
+    names = [quest["name"] for quest in quests]
+    results = {}
+    for name, *lines in rejoin(blocks, quests):
+        score, index = best(name, names)
+        if score >= quest_threshold and (index not in results or score > results[index].score):
+            results[index] = Result(quests[index], score, read_steps(lines, quests[index], objective_threshold))
+    return list(results.values())
+
+
+def known(name, lines, quests):
+    for quest in quests:
+        score = similarity(name, quest["name"])
+        if score >= 0.9 or (score >= 0.72 and read_steps(lines, quest, 0.8)):
+            return True
+    return False
+
+
+def new_quests(blocks, quests):
+    added = []
+    for name, *lines in rejoin(blocks, quests):
+        if lines and not known(name, lines, quests + added):
+            added.append({
+                "name": name,
+                "giver": "",
+                "objectives": [
+                    {"text": PROGRESS.sub("", line).strip(), "map": "", "x": None, "y": None, "note": ""}
+                    for line in lines
+                ],
+            })
+    return added
+
+
+def fit(results, capacity):
+    groups = []
+    for result in results:
+        lines = []
+        for step in result.steps:
+            lines.append(("step", step))
+            note = result.quest["objectives"][step.index].get("note")
+            if note:
+                lines.append(("note", note))
+        groups.append(Group(result, lines, 0))
+    while sum(1 + len(group.lines) for group in groups) > capacity:
+        longest = max(reversed(groups), key=lambda group: len(group.lines), default=None)
+        if longest is None or not longest.lines:
+            break
+        kind, _ = longest.lines.pop()
+        longest.hidden += kind == "step"
+    return groups

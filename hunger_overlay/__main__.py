@@ -4,7 +4,7 @@ import sys
 from . import match, store
 
 
-def read_lines(args):
+def read_rows(args):
     from . import ocr
 
     config = store.load_config()
@@ -18,43 +18,37 @@ def read_lines(args):
 
         app = QGuiApplication.instance() or QGuiApplication(sys.argv)
         image = ocr.grab(ocr.pick_screen(config["monitor"]), config["region"])
-    return reader.lines(image)
+    return reader.rows(image)
 
 
 def read(args):
-    lines = read_lines(args)
-    for line in lines:
-        print("|", line)
-    found = match.find_all(lines, store.load_quests())
+    blocks = match.split(read_rows(args))
+    for block in blocks:
+        print("|", "\n|   ".join(block))
+    found = match.find_all(blocks, store.load_quests())
     if not found:
         print("no quest matched")
         return 1
     for result in found:
-        print(f"quest: {result.quest['name']} ({result.quest_score:.2f})")
-        print(f"  objective: {result.objective_index + 1} ({result.objective_score:.2f}) progress: {result.progress}")
+        print(f"quest: {result.quest['name']} ({result.score:.2f})")
+        for step in result.steps:
+            print(f"  objective: {step.index + 1} ({step.score:.2f}) progress: {step.progress}")
     return 0
 
 
 def learn(args):
-    lines = [line for line in read_lines(args) if match.readable(line)]
-    if not lines:
+    blocks = match.split(read_rows(args))
+    if not blocks:
         print("nothing read")
         return 1
     quests = store.load_quests() if (store.DATA / "quests.json").exists() else []
-    name = lines[0]
-    if any(match.similarity(name, quest["name"]) >= 0.9 for quest in quests):
-        print("already known:", name)
+    added = match.new_quests(blocks, quests)
+    if not added:
+        print("no new quest with steps")
         return 1
-    quests.append({
-        "name": name,
-        "giver": "",
-        "objectives": [
-            {"text": match.PROGRESS.sub("", line).strip(), "map": "", "x": None, "y": None, "note": ""}
-            for line in lines[1:]
-        ],
-    })
-    store.save_quests(quests)
-    print("added:", name, "with", len(lines) - 1, "objectives")
+    store.save_quests(quests + added)
+    for quest in added:
+        print("added:", quest["name"], "with", len(quest["objectives"]), "objectives")
     return 0
 
 

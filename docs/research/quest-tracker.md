@@ -32,7 +32,7 @@
 Similarity is `match.similarity` against a hand transcription. Enlarging the picture did not help. The quest list for
 matching was that same transcription, so this does not measure confusion with other quests.
 
-## Where the code does not fit
+## Where the code did not fit before S2
 
 1. `learn` (`__main__.py`) stores the first row as the name and all other rows as objectives. On this picture it would
    store one quest, "last embers", with 14 objectives.
@@ -52,6 +52,12 @@ matching was that same transcription, so this does not measure confusion with ot
 - A result holds every open objective that was read, and the panel can show all five quests.
 - Tests use row positions with the distances above, at two scales, and include an unregistered quest between two
   registered ones. Each new test fails on the old code.
+
+## Known limits after S2
+
+- When OCR misses a row inside a quest that is not registered yet, `learn` stores the rest as a second quest. A
+  registered quest is put back together by `match.rejoin`. Check the `learn` output and correct `data/quests.json`.
+- `learn` stores what OCR read, so a misread name ("alongthe wascbtowers") stays until it is corrected by hand.
 
 ## Unknown
 
