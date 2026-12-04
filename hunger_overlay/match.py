@@ -57,6 +57,11 @@ def find_all(lines, quests, quest_threshold=0.72, objective_threshold=0.6):
     blocks = []
     for line in lines:
         score, index, _ = best([line], names)
+        if blocks and score < 1.0:
+            own = [o["text"] for o in quests[blocks[-1][0]].get("objectives", [])]
+            if own and best([line], own)[0] >= max(score, objective_threshold):
+                blocks[-1][2].append(line)
+                continue
         if score >= quest_threshold:
             blocks.append([index, score, []])
         elif blocks:

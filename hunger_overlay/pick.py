@@ -4,15 +4,14 @@ from PyQt6.QtCore import QPoint, QRect, Qt
 from PyQt6.QtGui import QColor, QGuiApplication, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import QApplication, QWidget
 
-from . import store
+from . import ocr, store
 
 
 class Region(QWidget):
     def __init__(self, config):
         super().__init__()
         self.config = config
-        screens = QGuiApplication.screens()
-        self.screen_ = screens[min(max(config["monitor"] - 1, 0), len(screens) - 1)]
+        self.screen_ = ocr.pick_screen(config["monitor"])
         self.shot = self.screen_.grabWindow(0)
         self.start = None
         self.box = None

@@ -48,6 +48,18 @@ class MatchTest(unittest.TestCase):
         found = match.find_all(["The Miller's Debt", "Smoke Over the Bridge", "Find the burnt cart"], QUESTS)
         self.assertEqual([r.objective_index for r in found], [-1, 0])
 
+    def test_objective_that_resembles_a_quest_name_stays_an_objective(self):
+        quests = [{"name": "Find the missing hunter", "objectives": [{"text": "Find the missing hunter camp"}, {"text": "Report back"}]}]
+        found = match.find_all(["Find the missing hunter", "Find the missing hunter camp"], quests)
+        self.assertEqual([r.objective_index for r in found], [0])
+
+    def test_progress_read_as_a_separate_box_joins_its_row(self):
+        from hunger_overlay import ocr
+
+        lines = ocr.join_rows([(10, 30, 5, "The Miller's Debt"), (40, 60, 5, "Collect grain sacks"), (42, 58, 300, "5/5"), (70, 90, 5, "Return to the miller")])
+        self.assertEqual(lines[1], "Collect grain sacks 5/5")
+        self.assertEqual(match.find(lines, QUESTS).objective_index, 1)
+
     def test_empty_inputs(self):
         self.assertIsNone(match.find([], QUESTS))
         self.assertIsNone(match.find(["The Miller's Debt"], []))

@@ -19,36 +19,62 @@ class Reader:
         found = self.engine(image)
         if found.txts is None:
             return []
-        rows = sorted(zip(found.boxes, found.txts, found.scores), key=lambda row: (row[0][:, 1].min(), row[0][:, 0].min()))
-        return [text for _, text, score in rows if float(score) >= min_confidence]
+        boxes = [
+            (float(box[:, 1].min()), float(box[:, 1].max()), float(box[:, 0].min()), text)
+            for box, text, score in zip(found.boxes, found.txts, found.scores)
+            if float(score) >= min_confidence
+        ]
+        return join_rows(boxes)
 
 
-def grab(monitor_index, region):
-    import mss
-
-    with mss.mss() as screen:
-        monitor = screen.monitors[monitor_index]
-        box = {
-            "left": monitor["left"] + int(monitor["width"] * region[0]),
-            "top": monitor["top"] + int(monitor["height"] * region[1]),
-            "width": max(1, int(monitor["width"] * region[2])),
-            "height": max(1, int(monitor["height"] * region[3])),
-        }
-        shot = numpy.array(screen.grab(box))
-    return numpy.ascontiguousarray(shot[:, :, :3])
+def join_rows(boxes):
+    rows = []
+    for top, bottom, left, text in sorted(boxes):
+        middle = (top + bottom) / 2
+        if rows and rows[-1]["top"] <= middle <= rows[-1]["bottom"]:
+            rows[-1]["parts"].append((left, text))
+        else:
+            rows.append({"top": top, "bottom": bottom, "parts": [(left, text)]})
+    return [" ".join(text for _, text in sorted(row["parts"])) for row in rows]
 
 
-def load(path):
+def to_array(image):
     from PyQt6.QtGui import QImage
 
-    image = QImage(str(path)).convertToFormat(QImage.Format.Format_RGB888)
-    if image.isNull():
-        raise SystemExit(f"cannot read image: {path}")
+    image = image.convertToFormat(QImage.Format.Format_RGB888)
     width, height = image.width(), image.height()
     buffer = image.constBits()
     buffer.setsize(image.sizeInBytes())
     rows = numpy.frombuffer(buffer, numpy.uint8).reshape(height, image.bytesPerLine())
     return numpy.ascontiguousarray(rows[:, : width * 3].reshape(height, width, 3)[:, :, ::-1])
+
+
+def pick_screen(number):
+    from PyQt6.QtGui import QGuiApplication
+
+    screens = QGuiApplication.screens()
+    return screens[min(max(number - 1, 0), len(screens) - 1)]
+
+
+def grab(screen, region):
+    area = screen.geometry()
+    shot = screen.grabWindow(
+        0,
+        int(area.width() * region[0]),
+        int(area.height() * region[1]),
+        max(1, int(area.width() * region[2])),
+        max(1, int(area.height() * region[3])),
+    )
+    return to_array(shot.toImage())
+
+
+def load(path):
+    from PyQt6.QtGui import QImage
+
+    image = QImage(str(path))
+    if image.isNull():
+        raise SystemExit(f"cannot read image: {path}")
+    return to_array(image)
 
 
 def crop(image, region):

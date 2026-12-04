@@ -14,7 +14,10 @@ def read_lines(args):
         if not args.whole:
             image = ocr.crop(image, config["region"])
     else:
-        image = ocr.grab(config["monitor"], config["region"])
+        from PyQt6.QtGui import QGuiApplication
+
+        app = QGuiApplication.instance() or QGuiApplication(sys.argv)
+        image = ocr.grab(ocr.pick_screen(config["monitor"]), config["region"])
     return reader.lines(image)
 
 

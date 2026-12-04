@@ -15,18 +15,17 @@ class Worker(QObject):
         self.config = config
         self.reader = None
 
-    def read(self):
+    def read(self, image):
         try:
             if self.reader is None:
                 self.reader = ocr.Reader(self.config["language"])
-            lines = self.reader.lines(ocr.grab(self.config["monitor"], self.config["region"]))
-            self.done.emit(match.find_all(lines, store.load_quests()))
+            self.done.emit(match.find_all(self.reader.lines(image), store.load_quests()))
         except Exception as error:
             self.done.emit(error)
 
 
 class Panel(QWidget):
-    tick = pyqtSignal()
+    tick = pyqtSignal(object)
 
     def __init__(self, config):
         super().__init__()
@@ -42,14 +41,18 @@ class Panel(QWidget):
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
-        screens = QGuiApplication.screens()
-        screen = screens[min(max(config["monitor"] - 1, 0), len(screens) - 1)].geometry()
+        self.screen_ = ocr.pick_screen(config["monitor"])
+        screen = self.screen_.availableGeometry()
+        width, height = 340, min(220 + config["map_size"], screen.height())
+        left = screen.x() + int(screen.width() * config["panel"][0])
+        top = screen.y() + int(screen.height() * config["panel"][1])
         self.setGeometry(
-            screen.x() + int(screen.width() * config["panel"][0]),
-            screen.y() + int(screen.height() * config["panel"][1]),
-            340,
-            220 + config["map_size"],
+            max(screen.x(), min(left, screen.right() - width)),
+            max(screen.y(), min(top, screen.bottom() - height)),
+            width,
+            height,
         )
+        self.empty = 0
         self.thread = QThread(self)
         self.worker = Worker(config)
         self.worker.moveToThread(self.thread)
@@ -65,7 +68,7 @@ class Panel(QWidget):
     def ask(self):
         if not self.busy:
             self.busy = True
-            self.tick.emit()
+            self.tick.emit(ocr.grab(self.screen_, self.config["region"]))
 
     def show_result(self, result):
         self.busy = False
@@ -73,14 +76,21 @@ class Panel(QWidget):
             self.message = f"읽기 오류: {result}"
             self.result = None
         elif result:
+            self.empty = 0
             self.results = result
             self.result = result[0]
+        else:
+            self.empty += 1
+            if self.empty >= 3:
+                self.result = None
+                self.results = []
+                self.message = "퀘스트 창을 찾는 중"
         self.update()
 
     def stop(self):
         self.timer.stop()
         self.thread.quit()
-        self.thread.wait(3000)
+        self.thread.wait()
 
     def paintEvent(self, event):
         painter = QPainter(self)
