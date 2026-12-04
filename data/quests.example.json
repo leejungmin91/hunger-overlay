@@ -1,0 +1,10 @@
+[
+  {
+    "name": "Example Quest One",
+    "giver": "Example Giver",
+    "objectives": [
+      {"text": "Collect example herbs", "map": "example-map", "x": 0.42, "y": 0.31, "note": "창고 뒤 울타리 옆"},
+      {"text": "Return to the example giver", "map": "", "x": null, "y": null, "note": ""}
+    ]
+  }
+]

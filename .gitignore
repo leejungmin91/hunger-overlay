@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+.DS_Store
+config.json
+data/quests.json
+data/maps/*
+!data/maps/.gitkeep
