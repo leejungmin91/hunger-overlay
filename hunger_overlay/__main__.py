@@ -23,17 +23,13 @@ def read_rows(args):
 
 def read(args):
     blocks = match.split(read_rows(args))
-    for block in blocks:
-        print("|", "\n|   ".join(block))
     found = match.find_all(blocks, store.load_quests())
-    if not found:
-        print("no quest matched")
-        return 1
-    for result in found:
-        print(f"quest: {result.quest['name']} ({result.score:.2f})")
-        for step in result.steps:
-            print(f"  objective: {step.index + 1} ({step.score:.2f}) progress: {step.progress}")
-    return 0
+    text = "\n".join(match.describe(blocks, found))
+    if args.out:
+        with open(args.out, "w", encoding="utf-8") as handle:
+            handle.write(text + "\n")
+    print(text)
+    return 0 if found else 1
 
 
 def learn(args):
@@ -41,7 +37,7 @@ def learn(args):
     if not blocks:
         print("nothing read")
         return 1
-    quests = store.load_quests() if (store.DATA / "quests.json").exists() else []
+    quests = store.own_quests()
     added = match.new_quests(blocks, quests)
     if not added:
         print("no new quest with steps")
@@ -54,19 +50,20 @@ def learn(args):
 
 def main():
     parser = argparse.ArgumentParser(prog="hunger_overlay")
-    commands = parser.add_subparsers(dest="command", required=True)
+    commands = parser.add_subparsers(dest="command")
     commands.add_parser("run")
     commands.add_parser("calibrate")
     for name in ("read", "learn"):
         command = commands.add_parser(name)
         command.add_argument("--image")
         command.add_argument("--whole", action="store_true")
+        command.add_argument("--out")
     marker = commands.add_parser("mark")
     marker.add_argument("quest")
     marker.add_argument("objective", type=int)
     marker.add_argument("map")
     args = parser.parse_args()
-    if args.command == "run":
+    if args.command in (None, "run"):
         from . import app
 
         return app.run()

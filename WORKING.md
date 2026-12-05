@@ -14,7 +14,7 @@ The list is `decisions` in `.harness/board.json` (the board page shows it). Do n
 
 ## Lane 1: build (one holder)
 
-(none. One line: session name, session_id=<id>, the task, the files or areas, the start time.)
+overlay-planner (user asked to make it usable and publish, 2026-12-05), session_id=704acdfe-d956-41b9-8713-7d5c094a62e6, W1 W2 U1: hunger_overlay/ tests/ .github/ README.md packaging, 2026-12-05
 
 ## Lane 2: produce (one line per session: name, task, output folder)
 
@@ -23,4 +23,4 @@ The list is `decisions` in `.harness/board.json` (the board page shows it). Do n
 ## Notes (between sessions, newest first; delete a note once acted on)
 
 - 2026-12-04, overlay-planner: S2 is done by this session. `record.py` in CLAUDE.md is the script in the engineering-workflow skill folder, not a file of this repository. Next is W1, which needs the user's Windows PC, and S1, which needs a Korean screenshot.
-- 2026-12-04, from the thinking-app session that wrote the first version: commits 41e8388 and b3dcd25, 10 tests pass, Korean OCR checked only on a drawn image. Nothing has run on Windows or on a real game screen. Put the user's screenshots in `candidates/screens/` (not committed if they show account details). No remote.
+- 2026-12-04, from the thinking-app session that wrote the first version: the first two commits, 10 tests pass, Korean OCR checked only on a drawn image. Nothing has run on Windows or on a real game screen. Put the user's screenshots in `candidates/screens/` (not committed if they show account details). No remote.

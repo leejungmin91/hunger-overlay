@@ -144,6 +144,24 @@ def new_quests(blocks, quests):
     return added
 
 
+def closest(name, quests, threshold=0.6):
+    score, index = best(name, [quest["name"] for quest in quests])
+    return index if score >= threshold else -1
+
+
+def describe(blocks, found):
+    lines = []
+    for block in blocks:
+        lines.append("| " + block[0])
+        lines += ["|   " + line for line in block[1:]]
+    if not found:
+        return lines + ["no quest matched"]
+    for result in found:
+        lines.append(f"quest: {result.quest['name']} ({result.score:.2f})")
+        lines += [f"  objective: {s.index + 1} ({s.score:.2f}) progress: {s.progress}" for s in result.steps]
+    return lines
+
+
 def fit(results, capacity):
     groups = []
     for result in results:

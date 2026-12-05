@@ -92,6 +92,50 @@ class TrackerTest(unittest.TestCase):
         self.assertEqual(match.new_quests([["BROWN BETTY"]], []), [])
 
 
+class LookupTest(unittest.TestCase):
+    def test_closest_quest_by_name(self):
+        quests = [quest(*entry) for entry in TRACKER]
+        self.assertEqual(match.closest("alongthe wascbtowers", quests), 3)
+        self.assertEqual(match.closest("Inventory", quests), -1)
+        self.assertEqual(match.closest("anything", []), -1)
+
+    def test_describe_lists_rows_and_matches(self):
+        blocks = match.split(rows(TRACKER[:2]))
+        text = match.describe(blocks, match.find_all(blocks, [quest(*TRACKER[1])]))
+        self.assertEqual(text[:3], ["| last embers", "|   Find 15x Charcoal.", "| sweet lubrication"])
+        self.assertIn("quest: sweet lubrication (1.00)", text)
+        self.assertEqual(match.describe([], [])[-1], "no quest matched")
+
+
+class StoreTest(unittest.TestCase):
+    def test_spot_is_written_into_the_current_file(self):
+        import tempfile
+        from pathlib import Path
+
+        from hunger_overlay import store
+
+        old = store.DATA
+        with tempfile.TemporaryDirectory() as folder:
+            store.DATA = Path(folder)
+            try:
+                store.save_quests([quest(*TRACKER[1])])
+                current = store.own_quests()
+                current[0]["objectives"][1]["note"] = "edited"
+                current.append(quest(*TRACKER[0]))
+                store.save_quests(current)
+                current[0]["objectives"].reverse()
+                store.save_quests(current)
+                self.assertTrue(store.set_spot("sweet lubrication", "Find 3x Tavern Wine.", "farm", 0.5, 0.25))
+                self.assertFalse(store.set_spot("gone", "Find 3x Tavern Wine.", "farm", 0.5, 0.25))
+                saved = store.own_quests()
+                self.assertEqual(saved[0]["objectives"][1]["map"], "farm")
+                self.assertNotIn("map", saved[0]["objectives"][0])
+                self.assertEqual(saved[0]["objectives"][0]["note"], "edited")
+                self.assertEqual(len(saved), 2)
+            finally:
+                store.DATA = old
+
+
 class FitTest(unittest.TestCase):
     def results(self, notes=False):
         quests = [quest(*entry) for entry in TRACKER]

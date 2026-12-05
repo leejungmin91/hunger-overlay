@@ -27,8 +27,9 @@ Commit only the task's files, by name, and confirm the push reached the remote b
 
 A personal convenience overlay for the Steam game HUNGER, not a product ("돈을 벌려고하는건아님 그냥 게임 편의성을
 위해 내가 편하고자하는거임"). It reads the quest text on screen by OCR, matches it to a local quest file, and shows
-the current step, the user's note, and a marked map picture in a click-through window. The user plays with a Korean
-patch, so Korean OCR is the default. It runs on the user's Windows gaming PC; this Mac only develops and tests it.
+the current step, the user's note, and a marked map picture in a click-through window. The project started on the note that the user plays
+with a Korean patch; as of 2026-12-05 the game supports English only and no Korean patch was found, so which text the
+screen shows is unconfirmed. The Korean OCR model stays the default because it also reads English (0.96 against 0.99). It runs on the user's Windows gaming PC; this Mac only develops and tests it.
 
 ## Limits that do not move
 
@@ -38,7 +39,12 @@ patch, so Korean OCR is the default. It runs on the user's Windows gaming PC; th
   other players.
 - Quest and map data are filled by the user (`learn`, `mark`). Do not copy datasets from fan map sites without the
   user's go-ahead; none states a licence. `data/quests.json`, `data/maps/` and `config.json` stay out of git.
-- Do not publish or distribute the tool, and do not contact the game's developer, without the user's word.
+- The source and the Windows build are public on GitHub at the user's word (2026-12-05: "깃헙 저장소만들고(이건
+  퍼블릭으로만들어도됨)"). Before every push, check that no personal data is in files or commit metadata: commits use the
+  GitHub noreply address, never a personal email, and no account names of other services. Quest data, map pictures,
+  config and screenshots stay out of the repository. Do not contact the game's developer without the user's word.
+- Map-site data is datamined from the game files (hungermap.app says so) and has no licence; the game's EULA 4.2.1
+  bans reverse engineering. Do not copy it into the repository. Using it on the user's own PC is the user's decision.
 
 ## Code
 
