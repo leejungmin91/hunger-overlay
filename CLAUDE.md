@@ -27,9 +27,9 @@ Commit only the task's files, by name, and confirm the push reached the remote b
 
 A personal convenience overlay for the Steam game HUNGER, not a product ("돈을 벌려고하는건아님 그냥 게임 편의성을
 위해 내가 편하고자하는거임"). It reads the quest text on screen by OCR, matches it to a local quest file, and shows
-the current step, the user's note, and a marked map picture in a click-through window. The project started on the note that the user plays
-with a Korean patch; as of 2026-12-05 the game supports English only and no Korean patch was found, so which text the
-screen shows is unconfirmed. The Korean OCR model stays the default because it also reads English (0.96 against 0.99). It runs on the user's Windows gaming PC; this Mac only develops and tests it.
+the current step, the user's note, and a marked map picture in a click-through window. The user plays with Korean text on screen (2026-12-05: "나는 한글을 쓰지 영어를 쓰는사람도잇겟지"), so the Korean
+OCR model is the default; other people may play in English and switch `language` to `en`. The game itself supports
+English only, so the Korean text comes from a patch or translator the user has not named. It runs on the user's Windows gaming PC; this Mac only develops and tests it.
 
 ## Limits that do not move
 
