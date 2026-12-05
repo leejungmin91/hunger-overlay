@@ -39,17 +39,17 @@
     "V0"
    ],
    "owner": "build",
-   "note": "GitHub 윈도우 환경에서 화면 캡처, 글자 인식, 마우스가 통과하는 창을 자동으로 확인해요. 실제 게임 위에서는 사용자 PC에서 확인해야 해요."
+   "note": "GitHub 윈도우 환경에서는 화면 캡처, 글자 인식, 마우스가 통과하는 창, exe가 확인됐어요. 실제 게임 위에서는 사용자 PC에서 확인해야 해요."
   },
   {
    "id": "W2",
    "title": "실행 파일 하나로 묶기",
-   "status": "doing",
+   "status": "done",
    "after": [
     "W1"
    ],
    "owner": "build",
-   "note": "exe 묶음을 GitHub에서 만들어 Releases에 올려요."
+   "note": "v0.1.0 Releases에 HungerOverlay-windows.zip(170MB)이 있어요. Python 없이 실행돼요."
   },
   {
    "id": "U1",
