@@ -43,5 +43,5 @@ def summary(data):
     else:
         lines.append("한글 패치 파일을 못 찾아 영어로 저장했어요.")
     spots = sum(len(q["spots"]) + sum(len(o["spots"]) for o in q["objectives"]) for q in data["quests"])
-    lines.append(f"지도 위치 {spots}곳")
+    lines.append(f"지도 위치 {spots}곳, 재료가 나오는 곳이 있는 재료 {len(data.get('sources', {}))}종")
     return "\n".join(lines)

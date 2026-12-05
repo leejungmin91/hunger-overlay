@@ -12,6 +12,7 @@ from . import mapimage, match, ocr, site, store, sync
 MARGIN = 12
 ROW = 18
 MAP_MIN = 140
+COLORS = [QColor(214, 48, 49), QColor(35, 120, 220), QColor(30, 150, 70), QColor(200, 120, 0), QColor(140, 60, 190)]
 
 
 class Worker(QObject):
@@ -359,7 +360,8 @@ def draw(painter, width, height, results, message, map_size, prefer=""):
         painter.setFont(QFont("Malgun Gothic", 10))
         painter.drawText(QRectF(MARGIN, MARGIN, inner, 40), int(Qt.TextFlag.TextWordWrap), message)
         return
-    zone = match.choose_map(results, prefer)
+    sources = store.site_data().get("sources", {})
+    zone = match.choose_map(results, prefer, sources)
     path = store.map_image(zone)
     room = height - 2 * MARGIN
     rows = sum(1 + len(group.lines) for group in match.fit(results, 1000))
@@ -378,17 +380,19 @@ def draw(painter, width, height, results, message, map_size, prefer=""):
     def badge(point, number):
         painter.setFont(QFont("Malgun Gothic", 8, QFont.Weight.Bold))
         painter.setPen(QPen(QColor(255, 255, 255), 2))
-        painter.setBrush(QColor(200, 40, 40))
+        painter.setBrush(COLORS[(number - 1) % len(COLORS)])
         painter.drawEllipse(point, 8, 8)
         painter.drawText(QRectF(point.x() - 8, point.y() - 8, 16, 16), int(Qt.AlignmentFlag.AlignCenter), str(number))
 
-    marks = []
+    marks, dots = [], []
     for number, group in enumerate(groups, 1):
         quest = group.result.quest
         here = [spot for spot in match.spots(group.result) if spot["map"] == zone] if path else []
+        found = match.finds(group.result, sources, zone) if path else []
         marks += [(number, spot) for spot in here]
+        dots += [(number, point) for point in found]
         left = 0
-        if here:
+        if here or found:
             badge(QPointF(MARGIN + 8, y + ROW / 2), number)
             left = 22
         write(quest["name"] + (f"  +{group.hidden}" if group.hidden else ""), left, QColor(236, 200, 120), True)
@@ -407,6 +411,10 @@ def draw(painter, width, height, results, message, map_size, prefer=""):
     )
     top = y + MARGIN
     painter.drawPixmap(MARGIN, top, picture)
+    painter.setPen(QPen(QColor(20, 20, 20, 160), 1))
+    for number, (x, y) in dots:
+        painter.setBrush(COLORS[(number - 1) % len(COLORS)])
+        painter.drawEllipse(QPointF(MARGIN + picture.width() * x, top + picture.height() * y), 2.4, 2.4)
     for number, spot in marks:
         badge(QPointF(MARGIN + picture.width() * spot["x"], top + picture.height() * spot["y"]), number)
 

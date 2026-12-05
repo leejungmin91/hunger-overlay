@@ -172,11 +172,30 @@ def spots(result):
     return found
 
 
-def choose_map(results, prefer=""):
+def finds(result, sources, zone):
+    points, seen = [], set()
+    for step in result.steps:
+        for item in result.quest["objectives"][step.index].get("items", []):
+            if item not in seen:
+                seen.add(item)
+                points += sources.get(item, {}).get("points", {}).get(zone, [])
+    return points
+
+
+def choose_map(results, prefer="", sources=None):
     counts = {}
     for result in results:
         for spot in spots(result):
             counts[spot["map"]] = counts.get(spot["map"], 0) + 1
+        zones = set()
+        for step in result.steps:
+            for item in result.quest["objectives"][step.index].get("items", []):
+                zones |= set((sources or {}).get(item, {}).get("points", {}))
+        home = set(result.quest.get("maps") or [])
+        if prefer in zones:
+            return prefer
+        for zone in zones & home if zones & home else zones:
+            counts[zone] = counts.get(zone, 0) + 1
     if prefer and prefer in counts:
         return prefer
     return max(counts, key=counts.get) if counts else ""
