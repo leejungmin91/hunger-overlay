@@ -34,8 +34,9 @@ class LegendTest(unittest.TestCase):
         self.assertEqual(entries[-1][1:], (None, f"+{20 - len(shown)}"))
         for left, index, text in entries:
             self.assertLessEqual(left + (14 if index is not None else 0) + metrics.horizontalAdvance(text), 316)
-        short = app.legend_rows([str(n) for n in range(20)], 316)
-        self.assertLessEqual(max(index for row in short for _, index, _ in row if index is not None), 15)
+        short = app.legend_rows([str(n) for n in range(20)], 2000)
+        kept = [index for row in short for _, index, _ in row if index is not None]
+        self.assertEqual(kept, list(range(16)))
         self.assertEqual(short[-1][-1][1:], (None, "+4"))
         self.assertEqual(app.legend_rows([], 316), [])
 
