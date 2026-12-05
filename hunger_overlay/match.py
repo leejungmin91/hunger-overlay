@@ -162,6 +162,26 @@ def describe(blocks, found):
     return lines
 
 
+def spots(result):
+    found = [dict(spot, label=spot.get("label", "")) for spot in result.quest.get("spots", [])]
+    for step in result.steps:
+        objective = result.quest["objectives"][step.index]
+        if objective.get("map") and objective.get("x") is not None:
+            found.append({"map": objective["map"], "x": objective["x"], "y": objective["y"], "label": ""})
+        found += objective.get("spots", [])
+    return found
+
+
+def choose_map(results, prefer=""):
+    counts = {}
+    for result in results:
+        for spot in spots(result):
+            counts[spot["map"]] = counts.get(spot["map"], 0) + 1
+    if prefer and prefer in counts:
+        return prefer
+    return max(counts, key=counts.get) if counts else ""
+
+
 def fit(results, capacity):
     groups = []
     for result in results:

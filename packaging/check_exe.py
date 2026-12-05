@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -29,5 +30,14 @@ for language in ("korean", "en"):
     print(text)
     if text.count("quest: ") != 5:
         failed.append(f"read {language} quests")
+if os.environ.get("SITE_CHECK") == "1":
+    (home / "config.json").write_text(json.dumps({"language": "korean"}), encoding="utf-8")
+    if run("sync") != 0:
+        failed.append("sync exit")
+    site = home / "data" / "site.json"
+    count = len(json.loads(site.read_text(encoding="utf-8"))["quests"]) if site.exists() else 0
+    print("site quests", count)
+    if count < 50:
+        failed.append("sync quests")
 print("failed", failed)
 sys.exit(1 if failed else 0)

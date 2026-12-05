@@ -5,7 +5,9 @@ from PyQt6.QtCore import QObject, QPointF, QRectF, Qt, QThread, QTimer, QUrl, py
 from PyQt6.QtGui import QAction, QColor, QDesktopServices, QFont, QFontMetrics, QIcon, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import QApplication, QInputDialog, QMenu, QMessageBox, QSystemTrayIcon, QWidget
 
-from . import match, ocr, store
+import numpy
+
+from . import mapimage, match, ocr, site, store, sync
 
 MARGIN = 12
 ROW = 18
@@ -31,6 +33,7 @@ class Worker(QObject):
 
 class Panel(QWidget):
     tick = pyqtSignal(str, object)
+    map_found = pyqtSignal(str)
 
     def __init__(self, config):
         super().__init__()
@@ -47,7 +50,7 @@ class Panel(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.place()
         self.empty = 0
-        self.pending = None
+        self.pending = []
         self.thread = QThread(self)
         self.worker = Worker(config)
         self.worker.moveToThread(self.thread)
@@ -73,13 +76,13 @@ class Panel(QWidget):
             height,
         )
 
-    def ask(self, mode="show"):
+    def ask(self, mode="show", image=None):
         if self.busy:
             if mode != "show":
-                self.pending = mode
+                self.pending.append((mode, image))
             return
         self.busy = True
-        self.tick.emit(mode, ocr.grab(self.screen_, self.config["region"]))
+        self.tick.emit(mode, ocr.grab(self.screen_, self.config["region"]) if image is None else image)
 
     def take(self, mode, blocks):
         self.busy = False
@@ -91,17 +94,19 @@ class Panel(QWidget):
             else:
                 tell("오류", str(error))
         if self.pending:
-            mode, self.pending = self.pending, None
-            self.ask(mode)
+            mode, image = self.pending.pop(0)
+            self.ask(mode, image)
 
     def use(self, mode, blocks):
         if mode == "show":
             self.show_result(blocks if isinstance(blocks, Exception) else match.find_all(blocks, store.load_quests()))
+        elif mode == "map":
+            self.map_found.emit("" if isinstance(blocks, Exception) else " ".join(line for block in blocks for line in block))
         elif isinstance(blocks, Exception):
             tell("읽기 오류", str(blocks))
         elif mode == "learn":
             quests = store.own_quests()
-            added = match.new_quests(blocks, quests)
+            added = match.new_quests(blocks, store.load_quests())
             if added:
                 store.save_quests(quests + added)
                 tell("퀘스트 등록", "\n".join(f"{q['name']}  ({len(q['objectives'])})" for q in added))
@@ -131,7 +136,21 @@ class Panel(QWidget):
 
     def paintEvent(self, event):
         painter = QPainter(self)
-        draw(painter, self.width(), self.height(), self.results, self.message, self.config["map_size"])
+        draw(painter, self.width(), self.height(), self.results, self.message, self.config["map_size"], self.config.get("zone", ""))
+
+
+class Job(QThread):
+    result = pyqtSignal(object)
+
+    def __init__(self, work):
+        super().__init__()
+        self.work = work
+
+    def run(self):
+        try:
+            self.result.emit(self.work())
+        except Exception as error:
+            self.result.emit(error)
 
 
 def tell(title, text):
@@ -159,6 +178,8 @@ class Tray:
             ("지금 보이는 퀘스트 등록", lambda: panel.ask("learn")),
             ("지금 읽은 글자 보기", lambda: panel.ask("peek")),
             ("읽을 영역과 창 자리 정하기", self.calibrate),
+            ("퀘스트 자료 받기 (지도 사이트 + 한글 패치)", self.sync),
+            ("지도 화면 저장 (게임 지도를 연 채로)", self.save_map),
             ("지도 위치 찍기", self.mark),
             ("퀘스트 메모 고치기", self.edit),
             ("지도 그림 폴더 열기", lambda: open_file(store.ensure() / "maps")),
@@ -167,7 +188,14 @@ class Tray:
             item = QAction(label, menu)
             item.triggered.connect(action)
             menu.addAction(item)
+        self.zones = QMenu("보여 줄 지도", menu)
+        self.zones.aboutToShow.connect(self.fill_zones)
+        menu.insertMenu(menu.actions()[-1], self.zones)
         self.menu = menu
+        self.job = None
+        self.shot = None
+        self.capturing = False
+        panel.map_found.connect(self.map_titled)
         self.icon.setContextMenu(menu)
         self.icon.activated.connect(self.clicked)
         self.icon.setToolTip("Hunger overlay")
@@ -206,7 +234,7 @@ class Tray:
         from . import pick
 
         try:
-            quests = store.own_quests()
+            quests = store.load_quests()
         except ValueError as error:
             tell("지도 위치 찍기", f"quests.json을 읽지 못했어요: {error}")
             return
@@ -231,29 +259,96 @@ class Tray:
         self.window.show()
         self.window.activateWindow()
 
+    def zone_names(self):
+        return store.site_data().get("zones") or dict(site.ZONES)
+
+    def fill_zones(self):
+        self.zones.clear()
+        current = self.panel.config.get("zone", "")
+        for key, label in [("", "자동 (위치가 가장 많은 지도)")] + list(self.zone_names().items()):
+            item = QAction(label, self.zones)
+            item.setCheckable(True)
+            item.setChecked(key == current)
+            item.triggered.connect(lambda checked, key=key: self.pick_zone(key))
+            self.zones.addAction(item)
+
+    def pick_zone(self, key):
+        self.panel.config["zone"] = key
+        store.save_config(self.panel.config)
+        self.panel.update()
+
+    def sync(self, quiet=False):
+        if self.job is not None:
+            return
+        self.job = Job(lambda: sync.run(dict(self.panel.config)))
+        self.job.result.connect(lambda result: self.synced(result, quiet))
+        self.job.finished.connect(self.job_done)
+        self.job.start()
+
+    def job_done(self):
+        self.job = None
+
+    def synced(self, result, quiet):
+        if isinstance(result, Exception):
+            tell("퀘스트 자료 받기", f"받지 못했어요: {result}")
+        elif not quiet or not result.get("patch"):
+            tell("퀘스트 자료 받기", sync.summary(result))
+        self.panel.update()
+
+    def save_map(self):
+        if self.capturing:
+            return
+        self.capturing = True
+        self.pause()
+        QTimer.singleShot(400, self.grab_map)
+
+    def grab_map(self):
+        shot = self.panel.screen_.grabWindow(0)
+        self.panel.show()
+        self.panel.timer.start(self.panel.config["interval_ms"])
+        box = mapimage.parchment(ocr.to_array(shot.toImage()))
+        if box is None:
+            tell("지도 화면 저장", "지도 전체가 보이지 않아요. 게임에서 지도를 열고 끝까지 축소한 뒤 다시 눌러 주세요.")
+            self.capturing = False
+            return
+        left, top, right, bottom = box
+        self.shot = shot.copy(left, top, right - left, bottom - top)
+        image = ocr.to_array(self.shot.toImage())
+        title = mapimage.title_area((0, 0, image.shape[1], image.shape[0]))
+        self.panel.ask("map", numpy.ascontiguousarray(image[title[1] : title[3], title[0] : title[2]]))
+
+    def map_titled(self, text):
+        shot, self.shot, self.capturing = self.shot, None, False
+        if shot is None:
+            return
+        zones = self.zone_names()
+        names = list(zones.values())
+        score, index = match.best(text, names) if text else (0.0, -1)
+        if score < 0.5:
+            label, ok = QInputDialog.getItem(None, "지도 화면 저장", f"어느 지도인가요? (읽은 제목: {text or '없음'})", names, 0, False)
+            if not ok:
+                return
+            index = names.index(label)
+        key = list(zones)[index]
+        path = store.ensure() / "maps" / f"{key}.png"
+        shot.save(str(path))
+        tell("지도 화면 저장", f"{names[index]} 지도를 저장했어요.")
+        self.panel.update()
+
     def marked(self, saved):
         self.window = None
         if not saved:
             tell("지도 위치 찍기", "저장하지 않았어요.")
 
     def edit(self):
+        store.ensure_own({result.quest["name"] for result in self.panel.results})
         path = store.DATA / "quests.json"
         if not path.exists():
             store.save_quests([])
         open_file(path)
 
 
-def first_map(results):
-    for result in results:
-        for step in result.steps:
-            objective = result.quest["objectives"][step.index]
-            path = store.map_image(objective.get("map"))
-            if path is not None and objective.get("x") is not None:
-                return objective["map"], path
-    return None, None
-
-
-def draw(painter, width, height, results, message, map_size):
+def draw(painter, width, height, results, message, map_size, prefer=""):
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     painter.setPen(Qt.PenStyle.NoPen)
     painter.setBrush(QColor(16, 16, 18, 205))
@@ -264,12 +359,12 @@ def draw(painter, width, height, results, message, map_size):
         painter.setFont(QFont("Malgun Gothic", 10))
         painter.drawText(QRectF(MARGIN, MARGIN, inner, 40), int(Qt.TextFlag.TextWordWrap), message)
         return
-    name, path = first_map(results)
+    zone = match.choose_map(results, prefer)
+    path = store.map_image(zone)
     room = height - 2 * MARGIN
     rows = sum(1 + len(group.lines) for group in match.fit(results, 1000))
     size = min(map_size, max(MAP_MIN, room - rows * ROW - MARGIN)) if path else 0
     groups = match.fit(results, (room - (size + MARGIN if path else 0)) // ROW)
-    spots = []
     y = MARGIN
 
     def write(text, left, color, bold=False):
@@ -280,20 +375,30 @@ def draw(painter, width, height, results, message, map_size):
         text = QFontMetrics(font).elidedText(text, Qt.TextElideMode.ElideRight, space)
         painter.drawText(QRectF(MARGIN + left, y, space, ROW), int(Qt.AlignmentFlag.AlignVCenter), text)
 
-    for group in groups:
+    def badge(point, number):
+        painter.setFont(QFont("Malgun Gothic", 8, QFont.Weight.Bold))
+        painter.setPen(QPen(QColor(255, 255, 255), 2))
+        painter.setBrush(QColor(200, 40, 40))
+        painter.drawEllipse(point, 8, 8)
+        painter.drawText(QRectF(point.x() - 8, point.y() - 8, 16, 16), int(Qt.AlignmentFlag.AlignCenter), str(number))
+
+    marks = []
+    for number, group in enumerate(groups, 1):
         quest = group.result.quest
-        write(quest["name"] + (f"  +{group.hidden}" if group.hidden else ""), 0, QColor(236, 200, 120), True)
+        here = [spot for spot in match.spots(group.result) if spot["map"] == zone] if path else []
+        marks += [(number, spot) for spot in here]
+        left = 0
+        if here:
+            badge(QPointF(MARGIN + 8, y + ROW / 2), number)
+            left = 22
+        write(quest["name"] + (f"  +{group.hidden}" if group.hidden else ""), left, QColor(236, 200, 120), True)
         y += ROW
         for kind, value in group.lines:
             if kind == "note":
                 write(value, 20, QColor(170, 200, 170))
             else:
-                objective = quest["objectives"][value.index]
-                if path and objective.get("map") == name and objective.get("x") is not None:
-                    spots.append(objective)
-                    write(str(len(spots)), 4, QColor(255, 110, 110), True)
                 amount = f"  {value.progress[0]}/{value.progress[1]}" if value.progress else ""
-                write(objective["text"] + amount, 20, QColor(235, 235, 235))
+                write(quest["objectives"][value.index]["text"] + amount, 20, QColor(235, 235, 235))
             y += ROW
     if not path:
         return
@@ -302,13 +407,8 @@ def draw(painter, width, height, results, message, map_size):
     )
     top = y + MARGIN
     painter.drawPixmap(MARGIN, top, picture)
-    painter.setFont(QFont("Malgun Gothic", 8, QFont.Weight.Bold))
-    for number, spot in enumerate(spots, 1):
-        point = QPointF(MARGIN + picture.width() * spot["x"], top + picture.height() * spot["y"])
-        painter.setPen(QPen(QColor(255, 255, 255), 2))
-        painter.setBrush(QColor(200, 40, 40))
-        painter.drawEllipse(point, 9, 9)
-        painter.drawText(QRectF(point.x() - 9, point.y() - 9, 18, 18), int(Qt.AlignmentFlag.AlignCenter), str(number))
+    for number, spot in marks:
+        badge(QPointF(MARGIN + picture.width() * spot["x"], top + picture.height() * spot["y"]), number)
 
 
 def run():
@@ -318,6 +418,9 @@ def run():
     panel.show()
     tray = Tray(app, panel)
     app.aboutToQuit.connect(panel.stop)
+    app.aboutToQuit.connect(lambda: tray.job is not None and tray.job.wait())
+    if not (store.DATA / store.SITE).exists():
+        QTimer.singleShot(1500, lambda: tray.sync(quiet=True))
     code = app.exec()
     tray.icon.hide()
     return code

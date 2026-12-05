@@ -38,7 +38,7 @@ def learn(args):
         print("nothing read")
         return 1
     quests = store.own_quests()
-    added = match.new_quests(blocks, quests)
+    added = match.new_quests(blocks, store.load_quests())
     if not added:
         print("no new quest with steps")
         return 1
@@ -58,6 +58,7 @@ def main():
         command.add_argument("--image")
         command.add_argument("--whole", action="store_true")
         command.add_argument("--out")
+    commands.add_parser("sync")
     marker = commands.add_parser("mark")
     marker.add_argument("quest")
     marker.add_argument("objective", type=int)
@@ -67,6 +68,11 @@ def main():
         from . import app
 
         return app.run()
+    if args.command == "sync":
+        from . import sync
+
+        print(sync.summary(sync.run(store.load_config())))
+        return 0
     if args.command == "calibrate":
         from . import pick
 

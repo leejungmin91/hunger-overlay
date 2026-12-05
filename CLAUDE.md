@@ -37,14 +37,17 @@ English only, so the Korean text comes from a patch or translator the user has n
   automate play. The game ships kernel-level Easy Anti-Cheat, and its EULA bans programs that give an advantage.
 - Show static information only (quest steps, notes, fixed map spots). Do not track the player's live position or
   other players.
-- Quest and map data are filled by the user (`learn`, `mark`). Do not copy datasets from fan map sites without the
-  user's go-ahead; none states a licence. `data/quests.json`, `data/maps/` and `config.json` stay out of git.
+- Quest data comes from two places on the user's own PC (user, 2026-12-05: "사이트 자료 + 한글 패치 파일 + 내피씨이렇게"):
+  the program downloads hungermap.app's page at run time, and reads Korean text from the Korean patch's own `_P.pak`
+  in the game's Paks folder, read only. Never open the game's own paks (`Hunger-Windows*`), never write in the game
+  folder. The user can also add quests with `learn` and `mark`. No site data, patch text, map picture, quest file or
+  config goes into git; tests use made-up data in the same format.
 - The source and the Windows build are public on GitHub at the user's word (2026-12-05: "깃헙 저장소만들고(이건
   퍼블릭으로만들어도됨)"). Before every push, check that no personal data is in files or commit metadata: commits use the
   GitHub noreply address, never a personal email, and no account names of other services. Quest data, map pictures,
   config and screenshots stay out of the repository. Do not contact the game's developer without the user's word.
 - Map-site data is datamined from the game files (hungermap.app says so) and has no licence; the game's EULA 4.2.1
-  bans reverse engineering. Do not copy it into the repository. Using it on the user's own PC is the user's decision.
+  bans reverse engineering. That is why it is only fetched on the user's PC and never stored in the repository.
 
 ## Code
 
