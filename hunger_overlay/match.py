@@ -178,7 +178,11 @@ def finds(result, sources, zone):
         for item in result.quest["objectives"][step.index].get("items", []):
             if item not in seen:
                 seen.add(item)
-                points += sources.get(item, {}).get("points", {}).get(zone, [])
+                source = sources.get(item) or {}
+                names = source.get("from") or []
+                for point in source.get("points", {}).get(zone, []):
+                    known = len(point) > 2 and type(point[2]) is int and 0 <= point[2] < len(names)
+                    points.append((names[point[2]] if known else ", ".join(names), point[0], point[1]))
     return points
 
 

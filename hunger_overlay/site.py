@@ -6,6 +6,79 @@ from .locres import translate
 
 URL = "https://hungermap.app/"
 ZONES = {"jacques": "Jacques Bridge", "sarlat": "Sarlat Farm", "sombre": "Sombre Forest"}
+KINDS = {
+    "ammo-box": "탄약 상자",
+    "armor-rack": "갑옷 거치대",
+    "ash-pile": "재 더미",
+    "basket": "바구니",
+    "beehive": "벌통",
+    "bullion-box": "금괴 상자",
+    "chest": "궤짝",
+    "valuable-chest": "귀중품 궤짝",
+    "chicken-coop": "닭장",
+    "chinaware": "도자기",
+    "civ-cupboard": "찬장",
+    "civ-dresser": "서랍장",
+    "civ-crate": "민가 나무 상자",
+    "clothes": "옷 더미",
+    "corpse-military": "병사 시체",
+    "corpse-peasant": "농민 시체",
+    "distillery": "증류기",
+    "dungeon-chest": "던전 궤짝",
+    "boss-chest": "보스 궤짝",
+    "flour-sack": "밀가루 포대",
+    "generic-crate": "나무 상자",
+    "grave": "무덤",
+    "fine-cupboard": "고급 찬장",
+    "kindling": "불쏘시개 더미",
+    "latrine": "변소",
+    "ledger": "장부",
+    "medical": "약품 상자",
+    "military-crate": "군용 상자",
+    "nest": "둥지",
+    "oak-barrel": "참나무 통",
+    "old-bucket": "낡은 양동이",
+    "cairn": "오래된 돌무더기",
+    "opium-box": "아편 상자",
+    "powder-locker": "화약 보관함",
+    "slop-bin": "음식물 통",
+    "stove": "화덕",
+    "tailors-trunk": "재단사 트렁크",
+    "tinker-case": "땜장이 상자",
+    "tooling-bin": "공구 통",
+    "valuables-box": "귀중품 상자",
+    "weapon-crate": "무기 상자",
+    "workbench": "작업대",
+    "copper": "구리 광맥",
+    "gold": "금 광맥",
+    "lead": "납 광맥",
+    "silver": "은 광맥",
+    "iron": "철 광맥",
+    "cotton-plant": "목화",
+    "cotton-basket": "목화 바구니",
+    "dead-sheep": "죽은 양",
+    "wool-pillow": "양모 베개",
+    "silk-worms": "누에",
+    "silk-banner": "비단 깃발",
+    "saffron": "사프란",
+    "clove-plant": "정향나무",
+    "cinnamon-tree": "계피나무",
+    "peppercorn-plant": "후추 덩굴",
+    "harvest-peppercorn": "말린 후추",
+    "poppy-plant": "양귀비",
+    "dried-poppies": "말린 양귀비",
+    "fungi": "버섯",
+    "garlic-plant": "마늘",
+    "hanging-garlic": "걸어 둔 마늘",
+    "thermometer": "온도계",
+    "telescope": "망원경",
+    "mandolin": "만돌린",
+    "blacksmith-bin": "대장간 통",
+    "sextant": "육분의",
+    "oil-lamp": "기름 등잔",
+    "cannon-striker": "대포 격발기",
+    "powder-keg": "화약통",
+}
 
 
 def fetch(url=URL, timeout=60):
@@ -71,11 +144,18 @@ def sources(parsed, item, korean, best=20.0, fallback=10.0):
         return None
     points = {}
     for zone, rows in parsed["markers"].items():
-        here = [[round(row[1] / 1000, 4), round(row[2] / 1000, 4)] for row in rows if row[0] in chosen]
+        here = [
+            [round(row[1] / 1000, 4), round(row[2] / 1000, 4), chosen.index(row[0])] for row in rows if row[0] in chosen
+        ]
         if here:
             points[zone] = here
-    names = [korean(kinds[kind]["name"]) if kind in kinds else korean(kind.replace("-", " ").capitalize()) for kind in chosen]
-    return {"from": names, "points": points}
+    return {"from": [name(kind, kinds, korean) for kind in chosen], "points": points}
+
+
+def name(kind, kinds, korean):
+    english = kinds[kind]["name"] if kind in kinds else kind.replace("-", " ").capitalize()
+    found = korean(english)
+    return KINDS.get(kind, found) if found == english.strip() else found
 
 
 def build(parsed, found=None):

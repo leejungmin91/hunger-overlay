@@ -1,8 +1,9 @@
+import math
 import subprocess
 import sys
 
 from PyQt6.QtCore import QObject, QPointF, QRectF, Qt, QThread, QTimer, QUrl, pyqtSignal
-from PyQt6.QtGui import QAction, QColor, QDesktopServices, QFont, QFontMetrics, QIcon, QPainter, QPen, QPixmap
+from PyQt6.QtGui import QAction, QColor, QDesktopServices, QFont, QFontMetrics, QIcon, QPainter, QPen, QPixmap, QPolygonF
 from PyQt6.QtWidgets import QApplication, QInputDialog, QMenu, QMessageBox, QSystemTrayIcon, QWidget
 
 import numpy
@@ -365,8 +366,11 @@ def draw(painter, width, height, results, message, map_size, prefer=""):
     path = store.map_image(zone)
     room = height - 2 * MARGIN
     rows = sum(1 + len(group.lines) for group in match.fit(results, 1000))
-    size = min(map_size, max(MAP_MIN, room - rows * ROW - MARGIN)) if path else 0
-    groups = match.fit(results, (room - (size + MARGIN if path else 0)) // ROW)
+    kinds = list(dict.fromkeys(kind for result in results for kind, _, _ in match.finds(result, sources, zone))) if path else []
+    legend = legend_rows(kinds, inner)
+    shown = {index for row in legend for _, index, _ in row if index is not None}
+    size = min(map_size, max(MAP_MIN, room - rows * ROW - MARGIN - len(legend) * ROW)) if path else 0
+    groups = match.fit(results, (room - (size + MARGIN + len(legend) * ROW if path else 0)) // ROW)
     y = MARGIN
 
     def write(text, left, color, bold=False):
@@ -411,12 +415,81 @@ def draw(painter, width, height, results, message, map_size, prefer=""):
     )
     top = y + MARGIN
     painter.drawPixmap(MARGIN, top, picture)
-    painter.setPen(QPen(QColor(20, 20, 20, 160), 1))
-    for number, (x, y) in dots:
-        painter.setBrush(COLORS[(number - 1) % len(COLORS)])
-        painter.drawEllipse(QPointF(MARGIN + picture.width() * x, top + picture.height() * y), 2.4, 2.4)
+    painter.setPen(QPen(QColor(15, 15, 15, 220), 1))
+    for number, (kind, x, y) in dots:
+        if kinds.index(kind) in shown:
+            painter.setBrush(COLORS[(number - 1) % len(COLORS)])
+            shape(painter, QPointF(MARGIN + picture.width() * x, top + picture.height() * y), kinds.index(kind), 3.6)
     for number, spot in marks:
         badge(QPointF(MARGIN + picture.width() * spot["x"], top + picture.height() * spot["y"]), number)
+    painter.setFont(QFont("Malgun Gothic", 9))
+    for row, entries in enumerate(legend):
+        y = top + picture.height() + 2 + row * ROW
+        for left, index, text in entries:
+            if index is not None:
+                painter.setPen(QPen(QColor(15, 15, 15, 220), 1))
+                painter.setBrush(QColor(235, 235, 235))
+                shape(painter, QPointF(MARGIN + left + 5, y + ROW / 2), index, 4.5)
+                left += 14
+            painter.setPen(QColor(220, 220, 220))
+            painter.drawText(QRectF(MARGIN + left, y, inner, ROW), int(Qt.AlignmentFlag.AlignVCenter), text)
+
+
+def legend_rows(kinds, inner, most=2, limit=16):
+    metrics = QFontMetrics(QFont("Malgun Gothic", 9))
+    rows, left = [], inner
+    for index, kind in enumerate(kinds[:limit]):
+        text = metrics.elidedText(kind, Qt.TextElideMode.ElideRight, inner - 40)
+        width = 14 + metrics.horizontalAdvance(text) + 12
+        if left + width > inner:
+            if len(rows) == most:
+                break
+            rows.append([])
+            left = 0
+        rows[-1].append((left, index, text, width))
+        left += width
+    while rows:
+        shown = sum(len(row) for row in rows)
+        if shown == len(kinds):
+            break
+        more = f"+{len(kinds) - shown}"
+        end = rows[-1][-1][0] + rows[-1][-1][3] if rows[-1] else 0
+        if not rows[-1] or end + metrics.horizontalAdvance(more) <= inner:
+            rows[-1].append((end, None, more, 0))
+            break
+        rows[-1].pop()
+    return [[entry[:3] for entry in row] for row in rows]
+
+
+def shape(painter, point, index, radius):
+    x, y, r = point.x(), point.y(), radius
+    form = index % 8
+    if form == 0:
+        painter.drawEllipse(point, r, r)
+    elif form == 1:
+        painter.drawRect(QRectF(x - r * 0.85, y - r * 0.85, r * 1.7, r * 1.7))
+    elif form == 2:
+        painter.drawPolygon(QPolygonF([QPointF(x, y - r * 1.1), QPointF(x + r, y + r * 0.8), QPointF(x - r, y + r * 0.8)]))
+    elif form == 3:
+        painter.drawPolygon(QPolygonF([QPointF(x, y - r * 1.2), QPointF(x + r, y), QPointF(x, y + r * 1.2), QPointF(x - r, y)]))
+    elif form == 4:
+        painter.drawPolygon(QPolygonF([QPointF(x, y + r * 1.1), QPointF(x + r, y - r * 0.8), QPointF(x - r, y - r * 0.8)]))
+    elif form == 5:
+        painter.drawPolygon(
+            QPolygonF([QPointF(x + a * r, y + b * r) for a, b in ((-0.4, -1), (0.4, -1), (0.4, -0.4), (1, -0.4), (1, 0.4), (0.4, 0.4), (0.4, 1), (-0.4, 1), (-0.4, 0.4), (-1, 0.4), (-1, -0.4), (-0.4, -0.4))])
+        )
+    elif form == 6:
+        painter.drawPolygon(
+            QPolygonF([QPointF(x + r * (1.25 if k % 2 == 0 else 0.55) * math.sin(k * math.pi / 5), y - r * (1.25 if k % 2 == 0 else 0.55) * math.cos(k * math.pi / 5)) for k in range(10)])
+        )
+    else:
+        painter.drawPolygon(QPolygonF([QPointF(x + r * math.cos(a), y + r * math.sin(a)) for a in (k * math.pi / 3 for k in range(6))]))
+    if index >= 8:
+        painter.save()
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(255, 255, 255))
+        painter.drawEllipse(point, r * 0.35, r * 0.35)
+        painter.restore()
 
 
 def run():

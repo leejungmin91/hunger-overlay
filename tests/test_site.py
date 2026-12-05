@@ -86,10 +86,14 @@ class SiteTest(unittest.TestCase):
         self.assertEqual((data["translated"], data["texts"]), (3, 7))
         self.assertEqual(dough["objectives"][0]["items"], ["flour", "rare-thing", "cotton"])
         flour = data["sources"]["flour"]
-        self.assertEqual(flour["from"], ["Oak barrel", "Flour sack"])
-        self.assertEqual(flour["points"], {"sarlat": [[0.1, 0.2], [0.3, 0.4]], "jacques": [[0.7, 0.8]]})
-        self.assertEqual(data["sources"]["rare-thing"]["from"], ["Chest"])
-        self.assertEqual(data["sources"]["cotton"]["points"], {"sarlat": [[0.009, 0.009]]})
+        self.assertEqual(flour["from"], ["참나무 통", "밀가루 포대"])
+        self.assertEqual(flour["points"], {"sarlat": [[0.1, 0.2, 1], [0.3, 0.4, 0]], "jacques": [[0.7, 0.8, 1]]})
+        self.assertEqual(data["sources"]["rare-thing"]["from"], ["궤짝"])
+        self.assertEqual(data["sources"]["cotton"]["from"], ["목화"])
+        self.assertEqual(site.name("mystery-node", {}, str.strip), "Mystery node")
+        self.assertEqual(data["sources"]["cotton"]["points"], {"sarlat": [[0.009, 0.009, 0]]})
+        patched = site.build(site.parse(HTML), locres.table(fake_locres([("Flour sack", "밀가루 자루")])))
+        self.assertEqual(patched["sources"]["flour"]["from"], ["참나무 통", "밀가루 자루"])
         self.assertNotIn("junk", data["sources"])
 
     def test_page_without_quests_is_an_error(self):
@@ -132,7 +136,10 @@ class MergeTest(unittest.TestCase):
         self.assertEqual(match.choose_map(dough), "")
         self.assertEqual(match.choose_map(dough, "", data["sources"]), "sarlat")
         self.assertEqual(match.choose_map(dough, "jacques", data["sources"]), "jacques")
-        self.assertEqual(match.finds(dough[0], data["sources"], "jacques"), [[0.7, 0.8]])
+        self.assertEqual(match.finds(dough[0], data["sources"], "jacques"), [("밀가루 포대", 0.7, 0.8)])
+        self.assertEqual(match.finds(dough[0], data["sources"], "sarlat")[:2], [("밀가루 포대", 0.1, 0.2), ("참나무 통", 0.3, 0.4)])
+        older = {"flour": {"from": ["Oak barrel", "Flour sack"], "points": {"sarlat": [[0.5, 0.5], [0.6, 0.6, 7], [0.7, 0.7, 0.0], [0.8, 0.8, None], [0.9, 0.9, "1"], [0.1, 0.1, True]]}}}
+        self.assertEqual({name for name, _, _ in match.finds(dough[0], older, "sarlat")}, {"Oak barrel, Flour sack"})
 
 
 class StoreSiteTest(unittest.TestCase):
