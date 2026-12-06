@@ -109,6 +109,7 @@ class Watcher(QObject):
         self.overlay = None
         self.misses = 0
         self.busy = False
+        self.seen = None
         self.thread = QThread(self)
         self.looker = Looker()
         self.looker.moveToThread(self.thread)
@@ -137,6 +138,12 @@ class Watcher(QObject):
         if found is None:
             return
         image, factor = found
+        seen = capture.thumb(image)
+        showing = self.overlay is not None and self.overlay.isVisible() and self.misses == 0
+        if showing and capture.same(seen, self.seen) and not self.looker.fresh:
+            self.overlay.aim(self.overlay.zone, self.overlay.affine, list(self.panel.results or self.panel.last))
+            return
+        self.seen = seen
         self.busy = True
         self.ask.emit(image, factor, self.overlay.zone if self.overlay is not None and self.overlay.isVisible() else "")
 
@@ -178,6 +185,7 @@ class Watcher(QObject):
 
     def hide(self):
         self.misses = 0
+        self.seen = None
         if self.overlay is not None and self.overlay.isVisible():
             self.overlay.hide()
         if hasattr(self, "timer"):

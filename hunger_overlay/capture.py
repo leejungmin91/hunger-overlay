@@ -3,6 +3,8 @@ import sys
 import numpy
 
 SRCCOPY = 0x00CC0020
+THUMB = 96
+STILL = 3.0
 HALFTONE = 4
 
 
@@ -55,3 +57,13 @@ def shrunk(left, top, width, height, wide):
         gdi32.DeleteObject(bitmap)
         gdi32.DeleteDC(memory)
         user32.ReleaseDC(None, screen)
+
+
+def thumb(image):
+    step = max(1, image.shape[1] // THUMB)
+    small = image[::step, ::step]
+    return (small.mean(axis=2) if small.ndim == 3 else small).astype(numpy.int16)
+
+
+def same(a, b, limit=STILL):
+    return a is not None and b is not None and a.shape == b.shape and float(numpy.abs(a - b).mean()) < limit

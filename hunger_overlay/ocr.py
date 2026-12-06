@@ -61,7 +61,15 @@ def pick_screen(number):
 
 
 def grab(screen, region):
+    from . import capture
+
     area = screen.geometry()
+    ratio = screen.devicePixelRatio()
+    width, height = round(area.width() * ratio), round(area.height() * ratio)
+    box = (area.x() + round(width * region[0]), area.y() + round(height * region[1]), max(1, round(width * region[2])), max(1, round(height * region[3])))
+    fast = capture.shrunk(*box, box[2])
+    if fast is not None:
+        return fast[0]
     shot = screen.grabWindow(
         0,
         int(area.width() * region[0]),

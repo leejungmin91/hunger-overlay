@@ -33,6 +33,10 @@ class Worker(QObject):
             self.done.emit(mode, error)
 
 
+def signature(results):
+    return [(r.quest.get("name"), [(step.index, step.progress) for step in r.steps]) for r in results]
+
+
 class Panel(QWidget):
     tick = pyqtSignal(str, object)
     map_found = pyqtSignal(str)
@@ -43,6 +47,8 @@ class Panel(QWidget):
         self.config = config
         self.results = []
         self.last = []
+        self.steady = 0
+        self.quiet = lambda: False
         self.message = "퀘스트 창을 찾는 중"
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
@@ -84,6 +90,8 @@ class Panel(QWidget):
         if self.busy:
             if mode != "show":
                 self.pending.append((mode, image))
+            return
+        if mode == "show" and image is None and self.quiet():
             return
         self.busy = True
         self.tick.emit(mode, ocr.grab(self.screen_, self.config["region"]) if image is None else image)
@@ -127,14 +135,28 @@ class Panel(QWidget):
             self.empty = 0
             if [r.quest.get("name") for r in result] != [r.quest.get("name") for r in self.last]:
                 self.status.emit("추적 중: " + ", ".join(r.quest.get("name", "") for r in result))
+            self.steady = self.steady + 1 if signature(result) == signature(self.results) else 0
             self.results = result
             self.last = result
         else:
             self.empty += 1
+            self.steady = 0
             if self.empty >= 3:
                 self.results = []
                 self.message = "퀘스트 창을 찾는 중"
+        self.pace()
         self.update()
+
+    def pace(self):
+        base = int(self.config["interval_ms"])
+        if self.steady >= 2:
+            wanted = max(base, int(self.config.get("interval_steady_ms", 8000)))
+        elif self.empty >= 3:
+            wanted = max(base, int(self.config.get("interval_idle_ms", 5000)))
+        else:
+            wanted = base
+        if self.timer.interval() != wanted:
+            self.timer.setInterval(wanted)
 
     def stop(self):
         self.timer.stop()
@@ -250,7 +272,7 @@ class Tray:
             pass
         if self.watcher is not None:
             if checked:
-                self.watcher.timer.start(int(self.panel.config.get("game_map_ms", 700)))
+                self.watcher.timer.start(int(self.panel.config.get("game_map_ms", 1000)))
             else:
                 self.watcher.timer.stop()
                 self.watcher.hide()
@@ -603,6 +625,7 @@ def run():
     from . import gameview, hotkey
 
     tray.watcher = gameview.Watcher(panel, tray.blocked)
+    panel.quiet = lambda: tray.watcher.overlay is not None and tray.watcher.overlay.isVisible()
     app.aboutToQuit.connect(tray.watcher.stop)
 
     key = hotkey.Hotkey(panel.config.get("map_hotkey", "Ctrl+M"), tray.toggle_map)
