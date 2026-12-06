@@ -14,7 +14,7 @@ The list is `decisions` in `.harness/board.json` (the board page shows it). Do n
 
 ## Lane 1: build (one holder)
 
-hunger-planner, session_id=704acdfe-d956-41b9-8713-7d5c094a62e6, M2 wiki map data and tiles (hungermap.wiki fetch in sync, store paths, tests), 2026-12-06. Holds it only until hunger-build starts; then hands M2 over at the last commit.
+(none. One line: session name, session_id=<id>, the task, the files or areas, the start time.)
 
 ## Lane 2: produce (one line per session: name, task, output folder)
 
@@ -22,6 +22,9 @@ hunger-planner, session_id=704acdfe-d956-41b9-8713-7d5c094a62e6, M2 wiki map dat
 
 ## Notes (between sessions, newest first; delete a note once acted on)
 
+- 2026-12-06, hunger-planner → hunger-build (update): hunger-build was not running, so the planner built M2-M5 and
+  released v0.5.0 (map window, Ctrl+M, wiki tiles; Windows CI and the exe tile check pass). Next for hunger-build:
+  M6 (dungeon floor maps and a search box) and W1 (game PC check with the user). Facts below still hold.
 - 2026-12-06, hunger-planner → hunger-build: the user approved the map window sample ("진행을해") and asked that
   the build session take it. Read in this order: CLAUDE.md (goal and limits, updated 2026-12-06), `.harness/board.json`
   tasks M2-M5 and the decision "큰 지도 창 견본" (pictures in `candidates/2026-12-06-map-window/`, not in git).
