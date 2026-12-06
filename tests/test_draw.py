@@ -122,6 +122,28 @@ class MapWindowTest(unittest.TestCase):
                 self.assertIn(("zone", "jacques"), [action for _, action in window.hits])
                 window.act(("layer", "container"))
                 self.assertIn("container", json.loads(store.CONFIG.read_text(encoding="utf-8"))["map_layers"])
+                window.grab()
+                sack = window.to_screen(0.5, 0.5, window.frame())
+                tip = window.tip_at(sack)
+                self.assertIn("밀가루 포대", tip)
+                self.assertIn("51%", tip)
+                window.hover(sack)
+                from PyQt6.QtGui import QMouseEvent
+
+                def mouse(kind, point, buttons):
+                    return QMouseEvent(kind, point, point, Qt.MouseButton.LeftButton, buttons, Qt.KeyboardModifier.NoModifier)
+
+                start = QPointF(area.center().x() + 300, area.center().y() + 200)
+                window.mousePressEvent(mouse(QEvent.Type.MouseButtonPress, start, Qt.MouseButton.LeftButton))
+                window.mouseMoveEvent(mouse(QEvent.Type.MouseMove, start + QPointF(40, 0), Qt.MouseButton.LeftButton))
+                self.assertIsNone(window.cursor)
+                window.mouseReleaseEvent(mouse(QEvent.Type.MouseButtonRelease, start + QPointF(40, 0), Qt.MouseButton.NoButton))
+                self.assertEqual(window.cursor, start + QPointF(40, 0))
+                window.tips.append((QPointF(area.x() - 30, area.y() + 40), 40, "hidden"))
+                self.assertIsNone(window.tip_at(QPointF(area.x() - 30, area.y() + 40)))
+                window.tips.append((QPointF(area.x() - 5, area.y() + 200), 14, "edge"))
+                self.assertIsNone(window.tip_at(QPointF(area.x() + 2, area.y() + 200)))
+                self.assertNotEqual(window.grab().toImage(), shot)
                 window.zoom_at(area.center(), 100)
                 self.assertEqual(window.zoom, mapview.MAX_ZOOM)
                 window.zoom_at(area.center(), 0.001)
@@ -129,6 +151,8 @@ class MapWindowTest(unittest.TestCase):
                 window.grab()
                 window.act(("zone", "jacques"))
                 self.assertEqual(window.zone, "jacques")
+                window.grab()
+                self.assertIsNone(window.tip_at(sack))
                 empty = window.grab().toImage()
                 self.assertLess(empty.pixelColor(int(area.x() + 30), int(area.y() + 300)).red(), 100)
                 seen = []

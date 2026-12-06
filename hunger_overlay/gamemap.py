@@ -56,7 +56,7 @@ class Matcher:
                 spots = numpy.float32([p.pt for p in points]) / numpy.float32([image.shape[1], image.shape[0]])
                 self.refs[zone] = (spots, found)
 
-    def find(self, screen):
+    def find(self, screen, prefer=None):
         import cv2
 
         image = gray(screen)
@@ -68,7 +68,9 @@ class Matcher:
             return None
         spots = numpy.float32([p.pt for p in points]) / scale
         best = None
-        for zone, (ref, ref_found) in self.refs.items():
+        order = sorted(self.refs, key=lambda zone: zone != prefer)
+        for zone in order:
+            ref, ref_found = self.refs[zone]
             good = [pair[0] for pair in self.pairs.knnMatch(found, ref_found, k=2) if len(pair) == 2 and pair[0].distance < 0.75 * pair[1].distance]
             if len(good) < MIN_PAIRS:
                 continue
@@ -84,6 +86,8 @@ class Matcher:
                 continue
             if best is None or count > best[2]:
                 best = (zone, affine.tolist(), count)
+            if zone == prefer:
+                break
         return best
 
 

@@ -89,5 +89,31 @@ class LayersTest(unittest.TestCase):
         self.assertEqual([(q["number"], len(q["spots"]), len(q["kinds"])) for q in found], [(1, 0, 3), (2, 2, 0)])
 
 
+class TipTest(unittest.TestCase):
+    def test_tips_name_the_marker_and_its_quests(self):
+        from hunger_overlay import layers
+
+        boss = {"cat": "boss", "name": "Miniboss", "name_en": "Miniboss"}
+        self.assertEqual(layers.tip(boss, [0, 0.1, 0.1, 0], {}), "보스")
+        quest = {"cat": "quest", "name": "Signal horn", "name_en": "Signal horn"}
+        text = layers.tip(quest, [0, 0.1, 0.1, 0, ["Q.1", "Q.9"]], {"Q.1": "따뜻한 환영"})
+        self.assertEqual(text, "퀘스트 목표: Signal horn\n퀘스트: 따뜻한 환영")
+        door = {"cat": "door_locked", "name": "Locked door (Gold Key)", "name_en": "Locked door (Gold Key)"}
+        self.assertEqual(layers.tip(door, [0, 0, 0, 0], {}), "잠긴 문: 잠긴 문 (금 열쇠)")
+        objective = {"cat": "quest", "name": "Sweet Nothings (quest objective)", "name_en": "Sweet Nothings (quest objective)"}
+        self.assertEqual(layers.kind_name(objective), "Sweet Nothings")
+        translated = {"cat": "boss", "name": "광부", "name_en": "Miniboss"}
+        self.assertEqual(layers.kind_name(translated), "광부")
+
+    def test_group_tip_counts_kinds(self):
+        from hunger_overlay import layers
+
+        text = layers.group_tip("container", ["통"] * 3 + ["포대"] * 2 + ["a", "b", "c", "d"])
+        lines = text.split("\n")
+        self.assertEqual(lines[0], "상자 9개")
+        self.assertEqual(lines[1:3], ["통 3", "포대 2"])
+        self.assertEqual(lines[-1], "+2종")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -16,6 +16,16 @@ LAYERS = [
 DENSE = {"container", "resource", "spawner"}
 FLOORS = ("all", "surface", "dungeon")
 NEAR = 0.012
+NAMES = {
+    "Extraction balloon": "탈출 기구",
+    "Dungeon exit gate": "던전 출구 문",
+    "Lift handle": "승강기 손잡이",
+    "Miniboss": "보스",
+    "Locked door (Bronze Key)": "잠긴 문 (청동 열쇠)",
+    "Locked door (Silver Key)": "잠긴 문 (은 열쇠)",
+    "Locked door (Gold Key)": "잠긴 문 (금 열쇠)",
+}
+LABELS = {cat: label for cat, label, _, _, _ in LAYERS}
 KIND_COLORS = ["#4f8fe8", "#f0c35a", "#5fbf8f", "#e07a5f", "#b392f0", "#7dd3fc", "#f9a8d4", "#a3e635"]
 
 
@@ -106,3 +116,31 @@ def tracked(results, sources, zone_name, zone, floor="all"):
         kinds = item_kinds(result, sources, zone_name, zone, floor)
         quests.append({"number": number, "result": result, "spots": quest_spots(result, zone_name, zone, floor), "kinds": kinds})
     return quests
+
+
+def kind_name(kind):
+    name = kind.get("name") or kind.get("name_en") or ""
+    if name == kind.get("name_en"):
+        name = NAMES.get(name, name)
+    return name.replace(" (quest objective)", "")
+
+
+def tip(kind, marker, quest_names):
+    label = LABELS.get(kind.get("cat"), "")
+    name = kind_name(kind)
+    lines = [f"{label}: {name}" if name and name != label else label or name]
+    for quest in marker[4] if len(marker) > 4 else []:
+        if quest in quest_names:
+            lines.append(f"퀘스트: {quest_names[quest]}")
+    return "\n".join(line for line in lines if line)
+
+
+def group_tip(cat, names):
+    found = {}
+    for name in names:
+        found[name] = found.get(name, 0) + 1
+    top = sorted(found.items(), key=lambda pair: -pair[1])
+    lines = [f"{LABELS.get(cat, cat)} {len(names)}개"] + [f"{name} {count}" for name, count in top[:4]]
+    if len(top) > 4:
+        lines.append(f"+{len(top) - 4}종")
+    return "\n".join(lines)

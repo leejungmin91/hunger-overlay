@@ -1,12 +1,12 @@
 import sys
 
 from PyQt6.QtCore import QObject, QPointF, QRectF, Qt, QThread, QTimer, pyqtSignal
-from PyQt6.QtGui import QPainter
+from PyQt6.QtGui import QCursor, QPainter
 
 from . import gamemap, layers, mapview, ocr, store
 
 GAME_LAYERS = ["extraction", "boss", "dungeon_entrance", "door_locked", "quest"]
-MISSES = 2
+MISSES = 3
 
 
 class Overlay(mapview.MapWindow):
@@ -17,6 +17,8 @@ class Overlay(mapview.MapWindow):
         self.shown = set(saved) if isinstance(saved, list) else set(GAME_LAYERS)
         self.floor = "surface"
         self.affine = None
+        self.poll = QTimer(self)
+        self.poll.timeout.connect(lambda: self.hover(QPointF(self.mapFromGlobal(QCursor.pos()))))
 
     def save(self):
         pass
@@ -54,10 +56,17 @@ class Overlay(mapview.MapWindow):
         sources = store.site_data().get("sources", {})
         quests = layers.tracked(self.results, sources, self.zone, zone, self.floor) if zone else []
         self.draw_map(painter, zone, quests)
+        self.draw_tip(painter)
         painter.end()
+
+    def hideEvent(self, event):
+        self.poll.stop()
+        self.cursor = None
+        super().hideEvent(event)
 
     def showEvent(self, event):
         super().showEvent(event)
+        self.poll.start(50)
         if sys.platform == "win32":
             import ctypes
 
@@ -72,12 +81,12 @@ class Looker(QObject):
         self.matcher = None
         self.fresh = False
 
-    def look(self, image, scale):
+    def look(self, image, scale, prefer):
         try:
             if self.matcher is None or self.fresh:
                 self.fresh = False
                 self.matcher = gamemap.load()
-            hit = self.matcher.find(image)
+            hit = self.matcher.find(image, prefer or None)
             if hit is not None:
                 zone, affine, count = hit
                 affine = [[value / scale for value in row] for row in affine]
@@ -88,7 +97,7 @@ class Looker(QObject):
 
 
 class Watcher(QObject):
-    ask = pyqtSignal(object, float)
+    ask = pyqtSignal(object, float, str)
 
     def __init__(self, panel, blocked):
         super().__init__()
@@ -127,7 +136,7 @@ class Watcher(QObject):
         if scale < 1:
             shot = shot.scaledToWidth(gamemap.WIDTH, Qt.TransformationMode.SmoothTransformation)
         self.busy = True
-        self.ask.emit(ocr.to_array(shot), scale * ratio)
+        self.ask.emit(ocr.to_array(shot), scale * ratio, self.overlay.zone if self.overlay is not None and self.overlay.isVisible() else "")
 
     def take(self, hit):
         self.busy = False
@@ -147,11 +156,14 @@ class Watcher(QObject):
         self.overlay.aim(zone, affine, list(self.panel.results or self.panel.last))
         if not self.overlay.isVisible():
             self.overlay.show()
+            self.timer.setInterval(int(self.panel.config.get("game_map_fast_ms", 100)))
 
     def hide(self):
         self.misses = 0
         if self.overlay is not None and self.overlay.isVisible():
             self.overlay.hide()
+        if hasattr(self, "timer"):
+            self.timer.setInterval(int(self.panel.config.get("game_map_ms", 700)))
 
     def stop(self):
         self.timer.stop()

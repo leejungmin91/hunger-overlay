@@ -56,6 +56,10 @@ def picture(zone):
     return pictures[key]
 
 
+def quest_names():
+    return {q["id"]: q.get("name") or q.get("name_en") or q["id"] for q in store.site_data().get("quests", []) if isinstance(q, dict) and q.get("id")}
+
+
 def shape(painter, point, index, r):
     x, y = point.x(), point.y()
     form = index % 4
@@ -86,6 +90,7 @@ class MapWindow(QWidget):
         self.floor = config.get("map_floor") if config.get("map_floor") in layers.FLOORS else "all"
         self.zoom, self.center = 1.0, [0.5, 0.5]
         self.hits, self.press, self.moved, self.panning = [], None, False, False
+        self.tips, self.cursor = [], None
         if not self.zone:
             self.zone = self.best_zone()
 
@@ -167,6 +172,7 @@ class MapWindow(QWidget):
         self.draw_left(painter, zone)
         self.draw_right(painter, quests)
         self.draw_hint(painter)
+        self.draw_tip(painter)
         painter.end()
 
     def text(self, painter, rect, value, size=11, color="#e8e2d4", bold=False, align=Qt.AlignmentFlag.AlignVCenter):
@@ -207,6 +213,7 @@ class MapWindow(QWidget):
         area = self.area()
         painter.save()
         painter.setClipRect(area)
+        self.tips = []
         frame = self.frame()
         if not self.backdrop(painter, zone, area, frame):
             painter.restore()
@@ -214,6 +221,7 @@ class MapWindow(QWidget):
         kinds = zone["kinds"]
         style = {cat: (glyph, color) for cat, _, glyph, color, _ in layers.LAYERS}
         markers = layers.visible(zone, self.shown, self.floor)
+        named = quest_names()
         labels, dense = [], {}
         for m in markers:
             cat = kinds[m[0]]["cat"]
@@ -221,8 +229,10 @@ class MapWindow(QWidget):
             if not area.adjusted(-20, -20, 20, 20).contains(point):
                 continue
             if cat in layers.DENSE:
-                dense.setdefault(cat, []).append((point.x(), point.y()))
-            elif cat == "location":
+                dense.setdefault(cat, []).append((point.x(), point.y(), layers.kind_name(kinds[m[0]])))
+                continue
+            self.tips.append((point, 10, layers.tip(kinds[m[0]], m, named)))
+            if cat == "location":
                 painter.setPen(QPen(QColor("#1b1712"), 1.5))
                 painter.setBrush(QColor(style[cat][1]))
                 painter.drawPolygon(QPolygonF([QPointF(point.x(), point.y() - 6), QPointF(point.x() + 6, point.y()), QPointF(point.x(), point.y() + 6), QPointF(point.x() - 6, point.y())]))
@@ -232,6 +242,7 @@ class MapWindow(QWidget):
         for cat, points in dense.items():
             for x, y, items in layers.cluster(points, self.cell()):
                 point = QPointF(x, y)
+                self.tips.append((point, 8 if len(items) == 1 else layers.radius(len(items)), layers.group_tip(cat, [item[2] for item in items])))
                 if len(items) == 1:
                     self.pin(painter, point, style[cat][0], style[cat][1], 7)
                     continue
@@ -249,8 +260,10 @@ class MapWindow(QWidget):
                 ink = "#2a2118" if index % len(layers.KIND_COLORS) in (1, 7) else "#ffffff"
                 points = [self.to_screen(x, y, frame) for x, y in kind["points"]]
                 points = [(p.x(), p.y()) for p in points if area.adjusted(-20, -20, 20, 20).contains(p)]
+                what = "\n".join([f"{quest['number']}. {quest['result'].quest.get('name', '')}", kind["name"]] + [f"{name} {chance:.0f}%" if isinstance(chance, (int, float)) else name for _, name, chance in kind["items"]])
                 for x, y, items in layers.cluster(points, self.cell()):
                     point = QPointF(x, y)
+                    self.tips.append((point, 7 if len(items) == 1 else layers.radius(len(items)), what + (f"\n{len(items)}곳" if len(items) > 1 else "")))
                     if len(items) == 1:
                         painter.setPen(QPen(QColor(20, 18, 16, 230), 1.5))
                         painter.setBrush(QColor(fill))
@@ -267,14 +280,48 @@ class MapWindow(QWidget):
             self.text(painter, rect.adjusted(5, 0, 0, 0), name, 10, "#f1e7cf", True)
         for quest in quests:
             color = QColor(QUEST_COLORS[(quest["number"] - 1) % len(QUEST_COLORS)])
+            result = quest["result"]
+            what = "\n".join([f"{quest['number']}. {result.quest.get('name', '')}"] + [result.quest["objectives"][step.index].get("text", "") for step in result.steps])
             for x, y in quest["spots"]:
                 point = self.to_screen(x, y, frame)
+                self.tips.append((point, 22, what))
                 painter.setPen(QPen(color, 3))
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.drawEllipse(point, 20, 20)
                 self.badge(painter, QPointF(point.x() + 15, point.y() - 15), quest["number"])
         painter.restore()
         self.border(painter, area)
+
+    def tip_at(self, point):
+        area = self.area()
+        if point is None or not area.contains(point):
+            return None
+        best = None
+        for center, r, text in self.tips:
+            if not area.contains(center):
+                continue
+            gap = ((center.x() - point.x()) ** 2 + (center.y() - point.y()) ** 2) ** 0.5
+            if gap <= r + 4 and text and (best is None or gap <= best[0]):
+                best = (gap, text)
+        return best[1] if best else None
+
+    def draw_tip(self, painter):
+        text = self.tip_at(self.cursor)
+        if not text:
+            return
+        lines = text.split("\n")
+        bold = QFontMetrics(QFont(FONT, 10, QFont.Weight.Bold))
+        plain = QFontMetrics(QFont(FONT, 10))
+        width = max([bold.horizontalAdvance(lines[0])] + [plain.horizontalAdvance(line) for line in lines[1:]]) + 20
+        height = 20 * len(lines) + 12
+        x, y = self.cursor.x() + 16, self.cursor.y() + 16
+        if x + width > self.width():
+            x = self.cursor.x() - 16 - width
+        if y + height > self.height():
+            y = self.cursor.y() - 16 - height
+        self.box(painter, QRectF(x, y, width, height))
+        for row, line in enumerate(lines):
+            self.text(painter, QRectF(x + 10, y + 6 + 20 * row, width - 20, 20), line, 10, "#f1e7cf" if row == 0 else "#d6cdbb", row == 0)
 
     def backdrop(self, painter, zone, area, frame):
         image = picture(self.zone) if zone else None
@@ -449,14 +496,25 @@ class MapWindow(QWidget):
         self.press, self.moved = event.position(), False
         self.panning = self.area().contains(self.press)
 
+    def hover(self, point):
+        before = self.tip_at(self.cursor)
+        self.cursor = point
+        if self.tip_at(point) != before or before:
+            self.update()
+
+    def leaveEvent(self, event):
+        self.hover(None)
+
     def mouseMoveEvent(self, event):
         if self.press is None or not event.buttons():
+            self.hover(event.position())
             return
         point = event.position()
         delta = point - self.press
         if not self.moved and abs(delta.x()) + abs(delta.y()) < 5:
             return
         self.moved = True
+        self.cursor = None
         if self.panning:
             frame = self.frame()
             self.center = [self.center[0] - delta.x() / frame.width(), self.center[1] - delta.y() / frame.height()]
@@ -470,6 +528,7 @@ class MapWindow(QWidget):
             if action:
                 self.act(action)
         self.press = None
+        self.hover(event.position())
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key.Key_Escape:

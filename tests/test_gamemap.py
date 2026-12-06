@@ -58,6 +58,15 @@ class MatcherTest(unittest.TestCase):
                 self.assertLess(abs(px - (left + x * side)), 3, (zone, x, y))
                 self.assertLess(abs(py - (top + y * side)), 3, (zone, x, y))
 
+    def test_known_zone_is_tried_first_and_gives_the_same_place(self):
+        board, _ = screen(self.zones["b"], 1.2, 0.5, 0.5)
+        first = self.matcher.find(board)
+        again = self.matcher.find(board, "b")
+        self.assertEqual(first[0], again[0])
+        self.assertAlmostEqual(first[1][0][2], again[1][0][2], delta=1)
+        wrong = self.matcher.find(board, "a")
+        self.assertEqual(wrong[0], "b")
+
     def test_other_screens_are_not_a_map(self):
         blank = numpy.full((1080, 1920, 3), 60, numpy.uint8)
         self.assertIsNone(self.matcher.find(blank))
@@ -126,6 +135,10 @@ class OverlayTest(unittest.TestCase):
                 panel.results, panel.last = [], []
                 watcher = gameview.Watcher.__new__(gameview.Watcher)
                 watcher.panel, watcher.blocked, watcher.overlay, watcher.misses, watcher.busy = panel, lambda: False, overlay, 0, True
+                from PyQt6.QtCore import QTimer
+
+                watcher.timer = QTimer()
+                watcher.timer.setInterval(700)
                 overlay.show()
                 watcher.take(("sarlat", [[400, 0, 200], [0, 400, 100]], 50))
                 self.assertFalse(overlay.isVisible())
@@ -133,10 +146,18 @@ class OverlayTest(unittest.TestCase):
                 panel.screen_ = self.app.primaryScreen()
                 watcher.take(("sarlat", [[400, 0, 200], [0, 400, 100]], 50))
                 self.assertTrue(overlay.isVisible())
-                watcher.take(None)
+                self.assertEqual(watcher.timer.interval(), 100)
+                from PyQt6.QtCore import QPointF
+
+                overlay.grab()
+                self.assertIn("보스", overlay.tip_at(QPointF(302, 299)))
+                self.assertIsNone(overlay.tip_at(QPointF(450, 450)))
+                for _ in range(gameview.MISSES - 1):
+                    watcher.take(None)
                 self.assertTrue(overlay.isVisible())
                 watcher.take(None)
                 self.assertFalse(overlay.isVisible())
+                self.assertEqual(watcher.timer.interval(), 700)
                 overlay.show()
                 watcher.busy, watcher.blocked = True, lambda: True
                 watcher.tick()
