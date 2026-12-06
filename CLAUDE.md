@@ -27,7 +27,10 @@ Commit only the task's files, by name, and confirm the push reached the remote b
 
 A personal convenience overlay for the Steam game HUNGER, not a product ("돈을 벌려고하는건아님 그냥 게임 편의성을
 위해 내가 편하고자하는거임"). It reads the quest text on screen by OCR, matches it to a local quest file, and shows
-the current step, the user's note, and a marked map picture in a click-through window. The user plays with Korean text on screen (2026-12-05: "나는 한글을 쓰지 영어를 쓰는사람도잇겟지"), so the Korean
+the current step, the user's note, and a marked map picture in a click-through window. The goal is a hungermap-style
+map as an overlay (user, 2026-12-06: "난 오버레이로 헝거맵을 구현하는게 목적이긴해"): a large map window opened in game by a
+hotkey, with zoom, pan and marker layers like hungermap.wiki, and the tracked quest's spots and item sources
+highlighted; when it is closed only the small click-through panel stays. The user plays with Korean text on screen (2026-12-05: "나는 한글을 쓰지 영어를 쓰는사람도잇겟지"), so the Korean
 OCR model is the default; other people may play in English and switch `language` to `en`. The game itself supports
 English only, so the Korean text comes from a patch or translator the user has not named. It runs on the user's Windows gaming PC; this Mac only develops and tests it.
 
@@ -35,10 +38,13 @@ English only, so the Korean text comes from a patch or translator the user has n
 
 - Screen capture only. Never read or write the game's memory, inject code, hook input, touch game files, or
   automate play. The game ships kernel-level Easy Anti-Cheat, and its EULA bans programs that give an advantage.
+  One global hotkey registered with Windows `RegisterHotKey` to open and close the map window is allowed (user,
+  2026-12-06, chose "단축키"); it only receives that key and never reads, blocks or sends other input.
 - Show static information only (quest steps, notes, fixed map spots). Do not track the player's live position or
   other players.
 - Quest data comes from two places on the user's own PC (user, 2026-12-05: "사이트 자료 + 한글 패치 파일 + 내피씨이렇게"):
-  the program downloads hungermap.app's page at run time, and reads Korean text from the Korean patch's own `_P.pak`
+  the program downloads hungermap.app's page at run time (and, user 2026-12-06 "위키 + 앱 함께", hungermap.wiki's map
+  JSON and map tiles for the map window, with hungermap.app kept for item drop chances), and reads Korean text from the Korean patch's own `_P.pak`
   in the game's Paks folder, read only. Never open the game's own paks (`Hunger-Windows*`), never write in the game
   folder. The user can also add quests with `learn` and `mark`. No site data, patch text, map picture, quest file or
   config goes into git; tests use made-up data in the same format.
@@ -46,7 +52,8 @@ English only, so the Korean text comes from a patch or translator the user has n
   퍼블릭으로만들어도됨)"). Before every push, check that no personal data is in files or commit metadata: commits use the
   GitHub noreply address, never a personal email, and no account names of other services. Quest data, map pictures,
   config and screenshots stay out of the repository. Do not contact the game's developer without the user's word.
-- Map-site data is datamined from the game files (hungermap.app says so) and has no licence; the game's EULA 4.2.1
+- Map-site data is datamined from the game files (hungermap.app says so; hungermap.wiki says its maps are made from
+  game textures) and has no licence; the game's EULA 4.2.1
   bans reverse engineering. That is why it is only fetched on the user's PC and never stored in the repository.
 
 ## Code
