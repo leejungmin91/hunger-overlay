@@ -101,6 +101,10 @@ class SiteTest(unittest.TestCase):
         self.assertEqual(dough["objectives"][0]["items"], ["flour", "rare-thing", "cotton"])
         flour = data["sources"]["flour"]
         self.assertEqual(flour["from"], ["참나무 통", "밀가루 포대"])
+        self.assertEqual(flour["en"], ["Oak barrel", "Flour sack"])
+        self.assertEqual(flour["chance"], [52.3, 51.3])
+        self.assertEqual(flour["item"], "Flour")
+        self.assertEqual(data["sources"]["cotton"]["chance"], [None])
         self.assertEqual(flour["points"], {"sarlat": [[0.1, 0.2, 1], [0.3, 0.4, 0]], "jacques": [[0.7, 0.8, 1]]})
         self.assertEqual(data["sources"]["rare-thing"]["from"], ["궤짝"])
         self.assertEqual(data["sources"]["cotton"]["from"], ["목화"])

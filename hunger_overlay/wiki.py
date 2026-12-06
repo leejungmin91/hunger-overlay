@@ -84,7 +84,8 @@ def parse(data, korean):
     for kind, *_ in markers:
         cat = kinds[kind]["cat"]
         counts[cat] = counts.get(cat, 0) + 1
-    return {"name": data.get("name") if isinstance(data.get("name"), str) else "", "kinds": kinds, "markers": markers, "counts": counts}
+    title = data.get("name") if isinstance(data.get("name"), str) else ""
+    return {"name": korean(title) if title else "", "name_en": title, "kinds": kinds, "markers": markers, "counts": counts}
 
 
 def whole(body):

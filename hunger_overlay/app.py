@@ -177,6 +177,7 @@ class Tray:
         menu = QMenu()
         for label, action in (
             ("보이기/숨기기", self.toggle),
+            ("큰 지도 열기/닫기", self.toggle_map),
             ("지금 보이는 퀘스트 등록", lambda: panel.ask("learn")),
             ("지금 읽은 글자 보기", lambda: panel.ask("peek")),
             ("읽을 영역과 창 자리 정하기", self.calibrate),
@@ -195,6 +196,8 @@ class Tray:
         menu.insertMenu(menu.actions()[-1], self.zones)
         self.menu = menu
         self.job = None
+        self.big = None
+        self.held = False
         self.shot = None
         self.capturing = False
         panel.map_found.connect(self.map_titled)
@@ -208,20 +211,50 @@ class Tray:
             self.toggle()
 
     def toggle(self):
+        if self.big is not None and self.big.isVisible():
+            return
         self.panel.setVisible(not self.panel.isVisible())
+
+    def toggle_map(self):
+        if self.big is not None and self.big.isVisible():
+            self.big.hide()
+            return
+        if self.window is not None or self.capturing or self.held:
+            return
+        from . import mapview
+
+        self.panel.timer.stop()
+        self.panel.hide()
+        self.big = mapview.MapWindow(self.panel.config, list(self.panel.results))
+        self.big.closed.connect(self.map_closed)
+        self.big.setGeometry(self.panel.screen_.geometry())
+        self.big.show()
+        self.big.raise_()
+        self.big.activateWindow()
+
+    def map_closed(self):
+        if self.window is None and not self.capturing and not self.held:
+            self.panel.show()
+            self.panel.timer.start(self.panel.config["interval_ms"])
 
     def pause(self):
         self.panel.timer.stop()
         self.panel.hide()
+        if self.big is not None and self.big.isVisible():
+            self.big.hide()
         QApplication.processEvents()
 
     def resume(self, saved):
         self.window = None
+        self.held = False
         self.panel.place()
         self.panel.show()
         self.panel.timer.start(self.panel.config["interval_ms"])
 
     def calibrate(self):
+        if self.held or self.window is not None or self.capturing:
+            return
+        self.held = True
         self.pause()
         QTimer.singleShot(300, self.open_region)
 
@@ -295,6 +328,11 @@ class Tray:
             tell("퀘스트 자료 받기", f"받지 못했어요: {result}")
         elif not quiet or not result.get("patch"):
             tell("퀘스트 자료 받기", sync.summary(result))
+        from . import mapview
+
+        mapview.pictures.clear()
+        if self.big is not None:
+            self.big.update()
         self.panel.update()
 
     def save_map(self):
@@ -339,6 +377,9 @@ class Tray:
 
     def marked(self, saved):
         self.window = None
+        if (self.big is None or not self.big.isVisible()) and not self.held and not self.capturing:
+            self.panel.show()
+            self.panel.timer.start(self.panel.config["interval_ms"])
         if not saved:
             tell("지도 위치 찍기", "저장하지 않았어요.")
 
@@ -498,6 +539,12 @@ def run():
     panel = Panel(store.load_config())
     panel.show()
     tray = Tray(app, panel)
+    from . import hotkey
+
+    key = hotkey.Hotkey(panel.config.get("map_hotkey", "Ctrl+M"), tray.toggle_map)
+    if sys.platform == "win32" and not key.registered:
+        tray.icon.showMessage("큰 지도", f"단축키 {panel.config.get('map_hotkey')}를 쓸 수 없어요. 트레이 메뉴로 여세요.")
+    app.aboutToQuit.connect(key.close)
     app.aboutToQuit.connect(panel.stop)
     app.aboutToQuit.connect(lambda: tray.job is not None and tray.job.wait())
     if not (store.DATA / store.SITE).exists():

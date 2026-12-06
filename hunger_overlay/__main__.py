@@ -48,6 +48,21 @@ def learn(args):
     return 0
 
 
+def mapshot(args):
+    from PyQt6.QtWidgets import QApplication
+
+    from . import mapview, wiki
+
+    app = QApplication.instance() or QApplication(sys.argv)
+    window = mapview.MapWindow(store.load_config(), [])
+    window.resize(1920, 1080)
+    window.grab().save(args.out)
+    loaded = [zone for zone in wiki.ZONES if store.wiki_zone(zone) and mapview.picture(zone) is not None]
+    icons = mapview.ICONS.joinpath("skull.svg").exists()
+    print("map zones with tiles:", ",".join(loaded) or "none", "icons:", icons)
+    return 0 if icons and (loaded or not args.need_tiles) else 1
+
+
 def main():
     parser = argparse.ArgumentParser(prog="hunger_overlay")
     commands = parser.add_subparsers(dest="command")
@@ -59,6 +74,9 @@ def main():
         command.add_argument("--whole", action="store_true")
         command.add_argument("--out")
     commands.add_parser("sync")
+    shot = commands.add_parser("mapshot")
+    shot.add_argument("--out", required=True)
+    shot.add_argument("--need-tiles", action="store_true")
     marker = commands.add_parser("mark")
     marker.add_argument("quest")
     marker.add_argument("objective", type=int)
@@ -73,6 +91,8 @@ def main():
 
         print(sync.summary(sync.run(store.load_config())))
         return 0
+    if args.command == "mapshot":
+        return mapshot(args)
     if args.command == "calibrate":
         from . import pick
 

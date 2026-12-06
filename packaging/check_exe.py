@@ -39,5 +39,11 @@ if os.environ.get("SITE_CHECK") == "1":
     print("site quests", count)
     if count < 50:
         failed.append("sync quests")
+shot = home / "map.png"
+need = ["--need-tiles"] if os.environ.get("SITE_CHECK") == "1" else []
+if run("mapshot", "--out", str(shot), *need) != 0:
+    failed.append("mapshot exit")
+if not shot.exists() or shot.stat().st_size < 20000:
+    failed.append("mapshot picture")
 print("failed", failed)
 sys.exit(1 if failed else 0)

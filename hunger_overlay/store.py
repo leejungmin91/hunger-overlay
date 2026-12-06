@@ -13,6 +13,7 @@ DEFAULTS = {
     "panel": [0.72, 0.56],
     "interval_ms": 2000,
     "map_size": 260,
+    "map_hotkey": "Ctrl+M",
 }
 
 

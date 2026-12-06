@@ -4,7 +4,7 @@ import unittest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 try:
-    from PyQt6.QtCore import QPointF
+    from PyQt6.QtCore import QPointF, Qt
     from PyQt6.QtGui import QColor, QFont, QFontMetrics, QImage, QPainter
     from PyQt6.QtWidgets import QApplication
 except ImportError:
@@ -55,3 +55,212 @@ class LegendTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipIf(QApplication is None, "PyQt6 is not installed")
+class MapWindowTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_map_window_draws_tiles_and_follows_clicks_zoom_and_keys(self):
+        import json
+        import tempfile
+        from pathlib import Path
+
+        from PyQt6.QtCore import QEvent, QPointF
+        from PyQt6.QtGui import QKeyEvent
+
+        from hunger_overlay import mapview, match, store, wiki
+        from tests.test_layers import SOURCES, ZONE, DOUGH, FRONT
+
+        old = store.DATA, store.CONFIG
+        with tempfile.TemporaryDirectory() as folder:
+            store.DATA, store.CONFIG = Path(folder) / "data", Path(folder) / "config.json"
+            try:
+                mapview.pictures.clear()
+                store.save_site({"quests": [], "sources": SOURCES})
+                store.save_wiki("sarlat", dict(ZONE, name="사를라 농장"))
+                tile = QImage(256, 256, QImage.Format.Format_RGB888)
+                tile.fill(QColor(200, 30, 30))
+                for x, y in wiki.tiles():
+                    (store.wiki_dir() / "sarlat").mkdir(parents=True, exist_ok=True)
+                    self.assertTrue(tile.save(str(store.wiki_tile("sarlat", x, y)), "WEBP"))
+                results = [match.Result(q, 1.0, [match.Step(0, 1.0, None)]) for q in (DOUGH, FRONT)]
+                window = mapview.MapWindow(dict(store.DEFAULTS), results)
+                window.resize(1920, 1080)
+                self.assertEqual(window.zone, "sarlat")
+                shot = window.grab().toImage()
+                area = window.area()
+                self.assertGreater(shot.pixelColor(int(area.x() + 30), int(area.y() + 300)).red(), 150)
+                self.assertIn(("layer", "container"), [action for _, action in window.hits])
+                self.assertIn(("zone", "jacques"), [action for _, action in window.hits])
+                window.act(("layer", "container"))
+                self.assertIn("container", json.loads(store.CONFIG.read_text(encoding="utf-8"))["map_layers"])
+                window.zoom_at(area.center(), 100)
+                self.assertEqual(window.zoom, mapview.MAX_ZOOM)
+                window.zoom_at(area.center(), 0.001)
+                self.assertEqual((window.zoom, window.center), (1.0, [0.5, 0.5]))
+                window.grab()
+                window.act(("zone", "jacques"))
+                self.assertEqual(window.zone, "jacques")
+                empty = window.grab().toImage()
+                self.assertLess(empty.pixelColor(int(area.x() + 30), int(area.y() + 300)).red(), 100)
+                seen = []
+                window.closed.connect(lambda: seen.append(1))
+                window.show()
+                window.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Escape, Qt.KeyboardModifier.NoModifier))
+                self.assertFalse(window.isVisible())
+                self.assertEqual(seen, [1])
+            finally:
+                store.DATA, store.CONFIG = old
+                mapview.pictures.clear()
+
+
+@unittest.skipIf(QApplication is None, "PyQt6 is not installed")
+class MapStateTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_small_screen_pan_limits_tile_refresh_and_empty_layers(self):
+        import tempfile
+        from pathlib import Path
+
+        from hunger_overlay import mapview, store, wiki
+        from tests.test_layers import ZONE
+
+        old = store.DATA, store.CONFIG
+        with tempfile.TemporaryDirectory() as folder:
+            store.DATA, store.CONFIG = Path(folder) / "data", Path(folder) / "config.json"
+            try:
+                mapview.pictures.clear()
+                store.save_wiki("sarlat", ZONE)
+                window = mapview.MapWindow(dict(store.DEFAULTS, map_layers=[]), [])
+                self.assertEqual(window.shown, set())
+                window.resize(1280, 720)
+                self.assertIsNone(mapview.picture("sarlat"))
+                window.grab()
+                rows = [rect for rect, action in window.hits if action[0] == "layer"]
+                self.assertEqual(len(rows), 11)
+                self.assertLessEqual(rows[-1].bottom(), 720 - 60)
+                area = window.area()
+                window.zoom = 2.0
+                window.center = [0.5, -5.0]
+                window.clamp()
+                frame = window.frame()
+                self.assertLessEqual(frame.top(), area.top() + 0.5)
+                self.assertGreaterEqual(frame.bottom(), area.bottom() - 0.5)
+                window.center = [9.0, 0.5]
+                window.clamp()
+                frame = window.frame()
+                self.assertGreaterEqual(frame.right(), area.right() - 0.5)
+                from PyQt6.QtCore import QEvent, QPointF
+                from PyQt6.QtGui import QMouseEvent
+
+                def mouse(kind, x, y, held=True):
+                    buttons = Qt.MouseButton.LeftButton if held else Qt.MouseButton.NoButton
+                    return QMouseEvent(kind, QPointF(x, y), QPointF(x, y), Qt.MouseButton.LeftButton, buttons, Qt.KeyboardModifier.NoModifier)
+
+                window.center = [0.5, 0.5]
+                window.clamp()
+                start = list(window.center)
+                inside = area.center()
+                window.mousePressEvent(mouse(QEvent.Type.MouseButtonPress, inside.x(), inside.y()))
+                window.mouseMoveEvent(mouse(QEvent.Type.MouseMove, 5, inside.y()))
+                outside = list(window.center)
+                self.assertNotEqual(outside, start)
+                window.mouseMoveEvent(mouse(QEvent.Type.MouseMove, inside.x(), inside.y() - 80))
+                self.assertNotEqual(window.center, outside)
+                window.mouseReleaseEvent(mouse(QEvent.Type.MouseButtonRelease, inside.x(), inside.y() - 80, False))
+                tile = QImage(256, 256, QImage.Format.Format_RGB888)
+                tile.fill(QColor(10, 200, 10))
+                (store.wiki_dir() / "sarlat").mkdir(parents=True, exist_ok=True)
+                for x, y in wiki.tiles():
+                    tile.save(str(store.wiki_tile("sarlat", x, y)), "WEBP")
+                self.assertIsNotNone(mapview.picture("sarlat"))
+            finally:
+                store.DATA, store.CONFIG = old
+                mapview.pictures.clear()
+
+
+class FakePanel:
+    def __init__(self):
+        from PyQt6.QtCore import QTimer
+        from PyQt6.QtGui import QGuiApplication
+
+        from hunger_overlay import store
+
+        self.config = dict(store.DEFAULTS)
+        self.results = []
+        self.timer = QTimer()
+        self.timer.start(60000)
+        self.screen_ = QGuiApplication.primaryScreen()
+        self.visible = True
+
+    def show(self):
+        self.visible = True
+
+    def hide(self):
+        self.visible = False
+
+    def isVisible(self):
+        return self.visible
+
+    def setVisible(self, value):
+        self.visible = value
+
+    def place(self):
+        pass
+
+    def update(self):
+        pass
+
+
+@unittest.skipIf(QApplication is None, "PyQt6 is not installed")
+class TrayMapTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_map_panel_calibrate_and_capture_do_not_overlap(self):
+        from hunger_overlay import app as overlay
+
+        panel = FakePanel()
+        tray = overlay.Tray.__new__(overlay.Tray)
+        tray.app, tray.panel, tray.window, tray.big, tray.held, tray.capturing, tray.shot, tray.job = self.app, panel, None, None, False, False, None, None
+        tray.toggle_map()
+        self.assertTrue(tray.big.isVisible())
+        self.assertFalse(panel.visible)
+        self.assertFalse(panel.timer.isActive())
+        tray.toggle()
+        self.assertFalse(panel.visible)
+        tray.toggle_map()
+        self.assertFalse(tray.big.isVisible())
+        self.assertTrue(panel.visible and panel.timer.isActive())
+        tray.toggle_map()
+        tray.open_region = lambda: None
+        tray.calibrate()
+        self.assertTrue(tray.held)
+        self.assertFalse(tray.big.isVisible())
+        self.assertFalse(panel.visible or panel.timer.isActive())
+        tray.toggle_map()
+        self.assertFalse(tray.big.isVisible())
+        tray.calibrate()
+        tray.resume(True)
+        self.assertFalse(tray.held)
+        self.assertTrue(panel.visible and panel.timer.isActive())
+        tray.toggle_map()
+        tray.window = object()
+        tray.toggle_map()
+        self.assertFalse(panel.visible or panel.timer.isActive())
+        tray.marked(True)
+        self.assertTrue(panel.visible and panel.timer.isActive())
+        tray.toggle_map()
+        tray.grab_map = lambda: None
+        tray.save_map()
+        self.assertTrue(tray.capturing)
+        self.assertFalse(tray.big.isVisible())
+        self.assertFalse(panel.visible or panel.timer.isActive())
+        tray.toggle_map()
+        self.assertFalse(tray.big.isVisible())

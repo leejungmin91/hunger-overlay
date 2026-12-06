@@ -125,32 +125,42 @@
   {
    "id": "M3",
    "title": "큰 지도 창: 확대·이동·표시 묶음 켜고 끄기, 던전 층",
-   "status": "todo",
+   "status": "done",
    "after": [
     "M2"
    ],
-   "owner": "build",
-   "note": ""
+   "owner": "planner",
+   "note": "큰 지도 창: 확대·이동·묶음 켜고 끄기·층 필터. 던전 층 지도는 아직 없음."
   },
   {
    "id": "M4",
    "title": "단축키로 지도 창 열고 닫기 (RegisterHotKey)",
-   "status": "todo",
+   "status": "done",
    "after": [
     "M3"
    ],
-   "owner": "build",
-   "note": ""
+   "owner": "planner",
+   "note": "Ctrl+M (config map_hotkey). 게임 PC에서 아직 안 눌러 봄."
   },
   {
    "id": "M5",
    "title": "추적 퀘스트 위치와 재료 상자 강조",
+   "status": "done",
+   "after": [
+    "M3"
+   ],
+   "owner": "planner",
+   "note": "추적 퀘스트 위치 원과 번호, 재료 상자 종류별 묶음과 확률."
+  },
+  {
+   "id": "M6",
+   "title": "던전 층 지도(Undercroft 등)와 지도 찾기 칸",
    "status": "todo",
    "after": [
     "M3"
    ],
    "owner": "build",
-   "note": ""
+   "note": "위키 던전 지도 조각은 있음. 표시 자료 위치를 찾아야 함."
   }
  ],
  "decisions": [

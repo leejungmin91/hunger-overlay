@@ -30,7 +30,7 @@ jobs:
           PYTHONPATH: ${{ github.workspace }};${{ github.workspace }}\tests
         run: python tests/windows_smoke.py smoke
       - name: Build
-        run: pyinstaller --noconfirm --windowed --name HungerOverlay --collect-all rapidocr --paths . packaging/HungerOverlay.py
+        run: pyinstaller --noconfirm --windowed --name HungerOverlay --collect-all rapidocr --add-data "hunger_overlay/icons;hunger_overlay/icons" --paths . packaging/HungerOverlay.py
       - name: Run the built program
         env:
           SITE_CHECK: ${{ startsWith(github.ref, 'refs/tags/v') && '1' || '0' }}
@@ -38,7 +38,7 @@ jobs:
       - name: Pack
         shell: pwsh
         run: |
-          Remove-Item -Recurse -Force dist/HungerOverlay/data, dist/HungerOverlay/config.json, dist/HungerOverlay/read-*.txt -ErrorAction SilentlyContinue
+          Remove-Item -Recurse -Force dist/HungerOverlay/data, dist/HungerOverlay/config.json, dist/HungerOverlay/read-*.txt, dist/HungerOverlay/map.png -ErrorAction SilentlyContinue
           Copy-Item README.md dist/HungerOverlay/
           Compress-Archive -Path dist/HungerOverlay -DestinationPath HungerOverlay-windows.zip
       - uses: actions/upload-artifact@v4

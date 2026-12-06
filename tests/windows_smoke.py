@@ -94,11 +94,24 @@ def main():
     }
     panel.grab().save(str(OUT / "panel.png"))
     panel.stop()
+    from hunger_overlay import hotkey
+
+    pressed = []
+    key = hotkey.Hotkey("Ctrl+Alt+F11", lambda: pressed.append(1))
+    user32.PostThreadMessageW.argtypes = [wintypes.DWORD, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    ctypes.windll.kernel32.GetCurrentThreadId.restype = wintypes.DWORD
+    user32.PostThreadMessageW(ctypes.windll.kernel32.GetCurrentThreadId(), hotkey.WM_HOTKEY, hotkey.ID, 0)
+    wait(app, 1)
+    second = hotkey.Hotkey("Ctrl+Alt+F11", lambda: None)
+    report["hotkey"] = {"registered": key.registered, "fired": len(pressed), "taken_twice": second.registered}
+    second.close()
+    key.close()
     (OUT / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=1))
     want = [[name, len(steps)] for name, steps in TRACKER]
     ok = report["quests"] == want and report["panel"]["transparent"] and report["panel"]["topmost"]
     ok = ok and report["panel"]["click_goes_to_game"] and not report["panel"]["click_goes_to_panel"]
+    ok = ok and report["hotkey"]["registered"] and report["hotkey"]["fired"] >= 1 and not report["hotkey"]["taken_twice"]
     return 0 if ok else 1
 
 

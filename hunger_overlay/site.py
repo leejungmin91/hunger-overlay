@@ -149,7 +149,14 @@ def sources(parsed, item, korean, best=20.0, fallback=10.0):
         ]
         if here:
             points[zone] = here
-    return {"from": [name(kind, kinds, korean) for kind in chosen], "points": points}
+    chance = {family: value for value, family in chances}
+    english = [kinds[kind]["name"] if kind in kinds else kind.replace("-", " ").capitalize() for kind in chosen]
+    return {
+        "from": [name(kind, kinds, korean) for kind in chosen],
+        "en": english,
+        "chance": [chance.get(kind) for kind in chosen],
+        "points": points,
+    }
 
 
 def name(kind, kinds, korean):
@@ -177,9 +184,12 @@ def build(parsed, found=None):
             text = korean(step["t"])
             translated += text != step["t"].strip()
             items = []
-            for item, *_ in step.get("i", []):
+            for item, *rest in step.get("i", []):
                 if item not in finds:
                     finds[item] = sources(parsed, item, korean)
+                    label = rest[1] if len(rest) > 1 and isinstance(rest[1], str) else ""
+                    if finds[item] and label:
+                        finds[item]["item"] = korean(label)
                 if finds[item]:
                     items.append(item)
             steps.append({"text": text, "text_en": step["t"].strip(), "note": "", "spots": [], "items": items})
