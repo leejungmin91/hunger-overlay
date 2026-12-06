@@ -30,7 +30,7 @@ A personal convenience overlay for the Steam game HUNGER, not a product ("돈을
 the current step, the user's note, and a marked map picture in a click-through window. The goal is a hungermap-style
 map as an overlay (user, 2026-12-06: "난 오버레이로 헝거맵을 구현하는게 목적이긴해"): a large map window opened in game by a
 hotkey, with zoom, pan and marker layers like hungermap.wiki, and the tracked quest's spots and item sources
-highlighted; when it is closed only the small click-through panel stays. The user plays with Korean text on screen (2026-12-05: "나는 한글을 쓰지 영어를 쓰는사람도잇겟지"), so the Korean
+highlighted; when it is closed only the small click-through panel stays. The user also wants the markers on the game's own map (2026-12-06: "게임 매칭되어서 지도에서도 나오길원해. 그냥 m만 눌러도 나오길 원하는거지. 지도위에 오버레이되어서"): the game opens its map with M, so the overlay never registers or reads M; it recognises the game map from screen capture, aligns it to the wiki map image, and draws markers in a click-through window over it. The user plays with Korean text on screen (2026-12-05: "나는 한글을 쓰지 영어를 쓰는사람도잇겟지"), so the Korean
 OCR model is the default; other people may play in English and switch `language` to `en`. The game itself supports
 English only, so the Korean text comes from a patch or translator the user has not named. It runs on the user's Windows gaming PC; this Mac only develops and tests it.
 
