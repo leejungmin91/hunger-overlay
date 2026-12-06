@@ -4,7 +4,7 @@ from .match import Row
 
 
 class Reader:
-    def __init__(self, language="korean"):
+    def __init__(self, language="korean", threads=1):
         from rapidocr import RapidOCR
         from rapidocr.utils.typings import LangRec, ModelType, OCRVersion
 
@@ -14,6 +14,11 @@ class Reader:
                 "Rec.ocr_version": OCRVersion.PPOCRV5,
                 "Rec.model_type": ModelType.MOBILE,
                 "Global.log_level": "error",
+                "Global.use_cls": False,
+                "Det.limit_type": "max",
+                "Det.limit_side_len": 960,
+                "EngineConfig.onnxruntime.intra_op_num_threads": threads,
+                "EngineConfig.onnxruntime.inter_op_num_threads": threads,
             }
         )
 

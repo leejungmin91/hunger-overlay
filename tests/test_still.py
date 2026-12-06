@@ -36,7 +36,9 @@ class StillTest(unittest.TestCase):
 
         sent = []
         panel = app.Panel.__new__(app.Panel)
+        app.QWidget.__init__(panel)
         panel.busy, panel.pending, panel.screen_, panel.config = False, [], None, {"region": [0, 0, 1, 1]}
+        panel.read, panel.frame = None, None
         panel.quiet = lambda: True
         panel.tick = type("T", (), {"emit": lambda self, mode, image: sent.append(mode)})()
         old = ocr.grab
@@ -50,6 +52,62 @@ class StillTest(unittest.TestCase):
             panel.quiet = lambda: False
             panel.ask()
             self.assertEqual(sent, ["learn", "show"])
+        finally:
+            ocr.grab = old
+
+    def test_unchanged_region_reuses_the_last_read_but_small_text_changes_read_again(self):
+        from hunger_overlay import app, capture, ocr
+
+        base = numpy.full((120, 400, 3), 30, numpy.uint8)
+        base[40:60, 20:300] = 220
+        digit = base.copy()
+        digit[44:47, 300:304] = 220
+        self.assertEqual(int((digit != base).any(axis=2).sum()), 12)
+        noisy = numpy.clip(base.astype(int) + 6, 0, 255).astype(numpy.uint8)
+        self.assertFalse(capture.changed(base, noisy))
+        self.assertTrue(capture.changed(base, digit))
+        self.assertTrue(capture.changed(base, base[:100]))
+        self.assertTrue(capture.changed(base, None))
+
+        frames = [base, noisy, digit]
+        sent, used = [], []
+        panel = app.Panel.__new__(app.Panel)
+        app.QWidget.__init__(panel)
+        panel.busy, panel.pending, panel.screen_, panel.config = False, [], None, {"region": [0, 0, 1, 1]}
+        panel.read, panel.frame = None, None
+        panel.quiet = lambda: False
+        panel.tick = type("T", (), {"emit": lambda self, mode, image: sent.append(image)})()
+        panel.use = lambda mode, blocks: used.append(blocks)
+        old = ocr.grab
+        ocr.grab = lambda screen, region: frames.pop(0)
+        try:
+            panel.ask()
+            self.assertEqual(len(sent), 1)
+            panel.take("show", [["Q", "step"]])
+            self.assertEqual(used, [[["Q", "step"]]])
+            panel.ask()
+            self.assertEqual(len(sent), 1)
+            self.assertEqual(used, [[["Q", "step"]], [["Q", "step"]]])
+            panel.ask()
+            self.assertEqual(len(sent), 2)
+            panel.take("show", [["Q", "step"]])
+            panel.read = (panel.read[0], panel.read[1], panel.read[2] - 31)
+            frames.append(panel.read[0].copy())
+            panel.ask()
+            self.assertEqual(len(sent), 3)
+            panel.take("show", [["Q", "step"]])
+            failed = []
+            panel.show_result = lambda result: failed.append(result)
+
+            def broken(mode, blocks):
+                raise ValueError("bad quests.json")
+
+            panel.use = broken
+            frames.append(digit.copy())
+            panel.ask()
+            self.assertIsInstance(failed[0], ValueError)
+            panel.take("show", RuntimeError("x"))
+            self.assertIsNone(panel.read)
         finally:
             ocr.grab = old
 

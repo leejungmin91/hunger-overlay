@@ -67,3 +67,18 @@ def thumb(image):
 
 def same(a, b, limit=STILL):
     return a is not None and b is not None and a.shape == b.shape and float(numpy.abs(a - b).mean()) < limit
+
+
+def changed(a, b, step=48, pixels=8):
+    if a is None or b is None or a.shape != b.shape:
+        return True
+    moved = numpy.abs(a.astype(numpy.int16) - b.astype(numpy.int16))
+    moved = (moved.max(axis=2) if moved.ndim == 3 else moved) > step
+    return int(moved.sum()) > pixels
+
+
+def lower_priority():
+    if sys.platform == "win32":
+        import ctypes
+
+        ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x4000)

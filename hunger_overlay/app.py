@@ -1,6 +1,7 @@
 import math
 import subprocess
 import sys
+import time
 
 from PyQt6.QtCore import QObject, QPointF, QRectF, Qt, QThread, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import QAction, QColor, QDesktopServices, QFont, QFontMetrics, QIcon, QPainter, QPen, QPixmap, QPolygonF
@@ -8,7 +9,7 @@ from PyQt6.QtWidgets import QApplication, QInputDialog, QMenu, QMessageBox, QSys
 
 import numpy
 
-from . import mapimage, match, ocr, site, store, sync
+from . import capture, mapimage, match, ocr, site, store, sync
 
 MARGIN = 12
 ROW = 18
@@ -27,7 +28,7 @@ class Worker(QObject):
     def read(self, mode, image):
         try:
             if self.reader is None:
-                self.reader = ocr.Reader(self.config["language"])
+                self.reader = ocr.Reader(self.config["language"], int(self.config.get("ocr_threads", 1)))
             self.done.emit(mode, match.split(self.reader.rows(image)))
         except Exception as error:
             self.done.emit(mode, error)
@@ -48,6 +49,8 @@ class Panel(QWidget):
         self.results = []
         self.last = []
         self.steady = 0
+        self.read = None
+        self.frame = None
         self.quiet = lambda: False
         self.message = "퀘스트 창을 찾는 중"
         self.setWindowFlags(
@@ -91,13 +94,26 @@ class Panel(QWidget):
             if mode != "show":
                 self.pending.append((mode, image))
             return
-        if mode == "show" and image is None and self.quiet():
-            return
+        if mode == "show" and image is None:
+            if self.quiet():
+                return
+            image = ocr.grab(self.screen_, self.config["region"])
+            fresh = self.read is not None and time.monotonic() - self.read[2] < float(self.config.get("ocr_refresh_s", 30))
+            if fresh and not capture.changed(image, self.read[0]):
+                try:
+                    self.use("show", self.read[1])
+                except Exception as error:
+                    self.show_result(error)
+                return
+            self.frame = image
         self.busy = True
         self.tick.emit(mode, ocr.grab(self.screen_, self.config["region"]) if image is None else image)
 
     def take(self, mode, blocks):
         self.busy = False
+        if mode == "show":
+            self.read = None if isinstance(blocks, Exception) or self.frame is None else (self.frame, blocks, time.monotonic())
+            self.frame = None
         try:
             self.use(mode, blocks)
         except Exception as error:
@@ -617,6 +633,7 @@ def shape(painter, point, index, radius):
 
 
 def run():
+    capture.lower_priority()
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     panel = Panel(store.load_config())

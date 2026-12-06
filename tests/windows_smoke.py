@@ -65,7 +65,11 @@ def main():
     QImage(image.tobytes(), image.shape[1], image.shape[0], image.shape[1] * 3, QImage.Format.Format_BGR888).save(
         str(OUT / "grab.png")
     )
-    blocks = match.split(ocr.Reader("korean").rows(image))
+    reader = ocr.Reader("korean")
+    reader.rows(image)
+    began, cpu = time.perf_counter(), time.process_time()
+    blocks = match.split(reader.rows(image))
+    report["ocr_ms"] = {"wall": round((time.perf_counter() - began) * 1000), "cpu": round((time.process_time() - cpu) * 1000)}
     found = match.find_all(blocks, [quest(*entry) for entry in TRACKER])
     report["read"] = match.describe(blocks, found)
     report["quests"] = [[r.quest["name"], len(r.steps)] for r in found]
@@ -138,8 +142,6 @@ def main():
         "game_still_foreground": int(user32.GetForegroundWindow() or 0) == int(game.winId()),
     }
     over.hide()
-    import time
-
     import numpy
 
     from hunger_overlay import capture
