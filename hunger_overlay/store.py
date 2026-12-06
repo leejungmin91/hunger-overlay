@@ -48,6 +48,31 @@ def site_data():
     return read_json(path) if path.exists() else {}
 
 
+def wiki_dir():
+    return DATA / "wiki"
+
+
+def wiki_zone(zone):
+    path = wiki_dir() / f"{zone}.json"
+    try:
+        return read_json(path) if path.exists() else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_wiki(zone, data):
+    folder = wiki_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{zone}.json"
+    part = path.with_suffix(".part")
+    part.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    part.replace(path)
+
+
+def wiki_tile(zone, x, y, zoom=3):
+    return wiki_dir() / zone / f"{zoom}_{x}_{y}.webp"
+
+
 def save_site(data):
     ensure()
     (DATA / SITE).write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")

@@ -6,7 +6,21 @@ from pathlib import Path
 
 import numpy
 
-from hunger_overlay import locres, mapimage, match, site, steam, store, sync
+from hunger_overlay import locres, mapimage, match, site, steam, store, sync, wiki
+
+real_get = wiki.get
+
+
+def offline(url, timeout=60):
+    raise OSError("offline in tests")
+
+
+def setUpModule():
+    wiki.get = offline
+
+
+def tearDownModule():
+    wiki.get = real_get
 
 
 def text(value):
