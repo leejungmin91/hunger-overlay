@@ -97,9 +97,22 @@ class TipTest(unittest.TestCase):
         self.assertEqual(layers.tip(boss, [0, 0.1, 0.1, 0], {}), "보스")
         quest = {"cat": "quest", "name": "Signal horn", "name_en": "Signal horn"}
         text = layers.tip(quest, [0, 0.1, 0.1, 0, ["Q.1", "Q.9"]], {"Q.1": "따뜻한 환영"})
-        self.assertEqual(text, "퀘스트 목표: Signal horn\n퀘스트: 따뜻한 환영")
+        self.assertEqual(text, "퀘스트 목표: 신호 나팔\n퀘스트: 따뜻한 환영")
+        objective = {"cat": "quest", "name": "Sweet Nothings (quest objective)", "name_en": "Sweet Nothings (quest objective)"}
+        self.assertEqual(layers.tip(objective, [0, 0, 0, 0, ["Q.1"]], {"Q.1": "달콤한 속삭임"}), "퀘스트 목표\n퀘스트: 달콤한 속삭임")
+        self.assertEqual(layers.tip(objective, [0, 0, 0, 0], {}), "퀘스트 목표: Sweet Nothings")
+        for english, korean in (
+            ("Locked door (Bronze Key)", "잠긴 문 (청동 열쇠)"),
+            ("Locked door (Undercroft Key)", "잠긴 문 (지하 묘소 열쇠)"),
+            ("Loose loot: Ammo", "바닥 물건: 탄약"),
+            ("Loose loot: Keys Map 02 Dungeon", "바닥 물건: 열쇠"),
+            ("Oak Barrel", "참나무 통"),
+            ("Ammo Box", "탄약 상자"),
+            ("Dreg Horde", "드레그 무리"),
+        ):
+            self.assertEqual(layers.kind_name({"cat": "container", "name": english, "name_en": english}), korean)
         door = {"cat": "door_locked", "name": "Locked door (Gold Key)", "name_en": "Locked door (Gold Key)"}
-        self.assertEqual(layers.tip(door, [0, 0, 0, 0], {}), "잠긴 문: 잠긴 문 (금 열쇠)")
+        self.assertEqual(layers.tip(door, [0, 0, 0, 0], {}), "잠긴 문 (금 열쇠)")
         objective = {"cat": "quest", "name": "Sweet Nothings (quest objective)", "name_en": "Sweet Nothings (quest objective)"}
         self.assertEqual(layers.kind_name(objective), "Sweet Nothings")
         translated = {"cat": "boss", "name": "광부", "name_en": "Miniboss"}

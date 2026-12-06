@@ -67,6 +67,29 @@ HTML = (
 KOREAN = [("Mapping The Front", "전선 지도 작성"), ("Locate the Gunline Fort.", "포열 요새 찾기"), ("Draw water from the spring.", "샘물 뜨기")]
 
 
+class WikiNamesTest(unittest.TestCase):
+    def test_quest_objective_markers_get_the_korean_quest_title(self):
+        import json
+        import tempfile
+
+        zone = {"kinds": [{"cat": "quest", "name": "Mapping The Front (quest objective)"}, {"cat": "boss", "name": "Miniboss"}], "markers": [[1, 0, 10, 10], [2, 1, 20, 20]]}
+        tile = b"RIFF" + (4).to_bytes(4, "little") + b"WEBP"
+
+        def fetch(url, timeout=60):
+            return json.dumps(zone).encode() if url.endswith(".json") else tile
+
+        old = store.DATA
+        with tempfile.TemporaryDirectory() as folder:
+            store.DATA = Path(folder)
+            try:
+                done = sync.maps({"wiki_pause": 0}, locres.table(fake_locres(KOREAN)), fetch)
+                self.assertEqual(done["failed"], {})
+                kinds = store.wiki_zone("sarlat")["kinds"]
+                self.assertEqual([k["name"] for k in kinds], ["전선 지도 작성", "Miniboss"])
+            finally:
+                store.DATA = old
+
+
 class LocresTest(unittest.TestCase):
     def test_reads_korean_by_english_source_hash_inside_a_pak(self):
         found = locres.table(b"\x00" * 53 + fake_locres(KOREAN) + b"\xff" * 20)

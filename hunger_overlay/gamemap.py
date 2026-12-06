@@ -8,6 +8,7 @@ WIDTH = 960
 REF = 1024
 MIN_PAIRS = 25
 MAX_TURN = 0.05
+SCREEN_FEATURES = 2000
 
 
 def read(path):
@@ -45,6 +46,7 @@ class Matcher:
         import cv2
 
         self.orb = cv2.ORB_create(4000)
+        self.look = cv2.ORB_create(SCREEN_FEATURES)
         self.pairs = cv2.BFMatcher(cv2.NORM_HAMMING)
         self.refs = {}
         for zone, image in zones.items():
@@ -63,7 +65,7 @@ class Matcher:
         height, width = image.shape[:2]
         scale = min(1.0, WIDTH / width)
         small = cv2.resize(image, (round(width * scale), round(height * scale)), interpolation=cv2.INTER_AREA) if scale < 1 else image
-        points, found = self.orb.detectAndCompute(small, None)
+        points, found = self.look.detectAndCompute(small, None)
         if found is None or len(points) < MIN_PAIRS:
             return None
         spots = numpy.float32([p.pt for p in points]) / scale

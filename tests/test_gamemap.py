@@ -36,6 +36,17 @@ def screen(image, scale, cx, cy, width=1920, height=1080):
     return board, (left, top, side)
 
 
+class CaptureTest(unittest.TestCase):
+    def test_capture_only_runs_on_windows_and_rejects_empty_areas(self):
+        import sys
+
+        from hunger_overlay import capture
+
+        self.assertIsNone(capture.shrunk(0, 0, 0, 100, 960))
+        if sys.platform != "win32":
+            self.assertIsNone(capture.shrunk(0, 0, 1920, 1080, 960))
+
+
 @unittest.skipIf(cv2 is None, "OpenCV is not installed")
 class MatcherTest(unittest.TestCase):
     @classmethod
@@ -146,10 +157,22 @@ class OverlayTest(unittest.TestCase):
                 panel.screen_ = self.app.primaryScreen()
                 watcher.take(("sarlat", [[400, 0, 200], [0, 400, 100]], 50))
                 self.assertTrue(overlay.isVisible())
-                self.assertEqual(watcher.timer.interval(), 100)
+                self.assertEqual(watcher.timer.interval(), 80)
                 from PyQt6.QtCore import QPointF
 
                 overlay.grab()
+                painted = []
+                overlay.update = lambda: painted.append(1)
+                overlay.aim("sarlat", [[400.0001, 0, 200.3], [0, 400, 100.2]], [])
+                self.assertEqual(painted, [])
+                overlay.aim("sarlat", [[400, 0, 203], [0, 400, 100]], [])
+                self.assertEqual(painted, [1])
+                overlay.aim("sarlat", [[400, 0, 200], [0, 400, 100]], [])
+                watcher.looker = type("L", (), {"fresh": False})()
+                watcher.refresh()
+                self.assertEqual(painted, [1, 1, 1])
+                self.assertTrue(watcher.looker.fresh)
+                del overlay.update
                 self.assertIn("보스", overlay.tip_at(QPointF(302, 299)))
                 self.assertIsNone(overlay.tip_at(QPointF(450, 450)))
                 for _ in range(gameview.MISSES - 1):
@@ -157,7 +180,7 @@ class OverlayTest(unittest.TestCase):
                 self.assertTrue(overlay.isVisible())
                 watcher.take(None)
                 self.assertFalse(overlay.isVisible())
-                self.assertEqual(watcher.timer.interval(), 700)
+                self.assertEqual(watcher.timer.interval(), 1000)
                 overlay.show()
                 watcher.busy, watcher.blocked = True, lambda: True
                 watcher.tick()

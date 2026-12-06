@@ -1,0 +1,57 @@
+import sys
+
+import numpy
+
+SRCCOPY = 0x00CC0020
+HALFTONE = 4
+
+
+def shrunk(left, top, width, height, wide):
+    if sys.platform != "win32" or width <= 0 or height <= 0:
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    user32, gdi32 = ctypes.windll.user32, ctypes.windll.gdi32
+    for name, args, result in (
+        ("GetDC", [wintypes.HWND], wintypes.HDC),
+        ("ReleaseDC", [wintypes.HWND, wintypes.HDC], ctypes.c_int),
+    ):
+        getattr(user32, name).argtypes, getattr(user32, name).restype = args, result
+    for name, args, result in (
+        ("CreateCompatibleDC", [wintypes.HDC], wintypes.HDC),
+        ("CreateCompatibleBitmap", [wintypes.HDC, ctypes.c_int, ctypes.c_int], wintypes.HBITMAP),
+        ("SelectObject", [wintypes.HDC, wintypes.HGDIOBJ], wintypes.HGDIOBJ),
+        ("SetStretchBltMode", [wintypes.HDC, ctypes.c_int], ctypes.c_int),
+        ("StretchBlt", [wintypes.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.DWORD], wintypes.BOOL),
+        ("GetDIBits", [wintypes.HDC, wintypes.HBITMAP, wintypes.UINT, wintypes.UINT, ctypes.c_void_p, ctypes.c_void_p, wintypes.UINT], ctypes.c_int),
+        ("DeleteObject", [wintypes.HGDIOBJ], wintypes.BOOL),
+        ("DeleteDC", [wintypes.HDC], wintypes.BOOL),
+    ):
+        getattr(gdi32, name).argtypes, getattr(gdi32, name).restype = args, result
+    out_w = min(width, wide)
+    out_h = max(1, round(height * out_w / width))
+    screen = user32.GetDC(None)
+    if not screen:
+        return None
+    memory = gdi32.CreateCompatibleDC(screen)
+    bitmap = gdi32.CreateCompatibleBitmap(screen, out_w, out_h)
+    old = gdi32.SelectObject(memory, bitmap)
+    chosen = True
+    try:
+        gdi32.SetStretchBltMode(memory, HALFTONE)
+        if not gdi32.StretchBlt(memory, 0, 0, out_w, out_h, screen, left, top, width, height, SRCCOPY):
+            return None
+        gdi32.SelectObject(memory, old)
+        chosen = False
+        header = (ctypes.c_uint32 * 16)(40, out_w, (-out_h) & 0xFFFFFFFF, 1 | (32 << 16), 0, 0, 0, 0, 0, 0)
+        pixels = numpy.empty((out_h, out_w, 4), numpy.uint8)
+        if gdi32.GetDIBits(memory, bitmap, 0, out_h, pixels.ctypes.data, ctypes.byref(header), 0) != out_h:
+            return None
+        return numpy.ascontiguousarray(pixels[:, :, :3]), out_w / width
+    finally:
+        if chosen:
+            gdi32.SelectObject(memory, old)
+        gdi32.DeleteObject(bitmap)
+        gdi32.DeleteDC(memory)
+        user32.ReleaseDC(None, screen)

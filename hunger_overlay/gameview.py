@@ -3,7 +3,7 @@ import sys
 from PyQt6.QtCore import QObject, QPointF, QRectF, Qt, QThread, QTimer, pyqtSignal
 from PyQt6.QtGui import QCursor, QPainter
 
-from . import gamemap, layers, mapview, ocr, store
+from . import capture, gamemap, layers, mapview, ocr, store
 
 GAME_LAYERS = ["extraction", "boss", "dungeon_entrance", "door_locked", "quest"]
 MISSES = 3
@@ -24,6 +24,9 @@ class Overlay(mapview.MapWindow):
         pass
 
     def aim(self, zone, affine, results):
+        same = zone == self.zone and results == self.results and self.affine is not None
+        if same and all(abs(a - b) < 0.6 for row, old in zip(affine, self.affine) for a, b in zip(row[2:], old[2:])) and all(abs(a - b) < 0.0005 * max(1.0, abs(b)) for row, old in zip(affine, self.affine) for a, b in zip(row[:2], old[:2])):
+            return
         self.zone, self.affine, self.results = zone, affine, results
         self.update()
 
@@ -115,10 +118,12 @@ class Watcher(QObject):
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
         if panel.config.get("game_map", True):
-            self.timer.start(int(panel.config.get("game_map_ms", 700)))
+            self.timer.start(int(panel.config.get("game_map_ms", 1000)))
 
     def refresh(self):
         self.looker.fresh = True
+        if self.overlay is not None:
+            self.overlay.update()
 
     def tick(self):
         if self.blocked():
@@ -128,15 +133,28 @@ class Watcher(QObject):
             return
         if self.looker.matcher is not None and not self.looker.matcher.refs and not self.looker.fresh:
             return
-        shot = self.panel.screen_.grabWindow(0).toImage()
-        if shot.isNull() or shot.width() == 0:
+        found = self.grab()
+        if found is None:
             return
+        image, factor = found
+        self.busy = True
+        self.ask.emit(image, factor, self.overlay.zone if self.overlay is not None and self.overlay.isVisible() else "")
+
+    def grab(self):
+        screen = self.panel.screen_
+        ratio = screen.devicePixelRatio()
+        area = screen.geometry()
+        fast = capture.shrunk(area.x(), area.y(), round(area.width() * ratio), round(area.height() * ratio), gamemap.WIDTH)
+        if fast is not None:
+            return fast[0], fast[1] * ratio
+        shot = screen.grabWindow(0).toImage()
+        if shot.isNull() or shot.width() == 0:
+            return None
         ratio = shot.devicePixelRatio()
         scale = min(1.0, gamemap.WIDTH / shot.width())
         if scale < 1:
-            shot = shot.scaledToWidth(gamemap.WIDTH, Qt.TransformationMode.SmoothTransformation)
-        self.busy = True
-        self.ask.emit(ocr.to_array(shot), scale * ratio, self.overlay.zone if self.overlay is not None and self.overlay.isVisible() else "")
+            shot = shot.scaledToWidth(gamemap.WIDTH, Qt.TransformationMode.FastTransformation)
+        return ocr.to_array(shot), scale * ratio
 
     def take(self, hit):
         self.busy = False
@@ -156,14 +174,14 @@ class Watcher(QObject):
         self.overlay.aim(zone, affine, list(self.panel.results or self.panel.last))
         if not self.overlay.isVisible():
             self.overlay.show()
-            self.timer.setInterval(int(self.panel.config.get("game_map_fast_ms", 100)))
+            self.timer.setInterval(int(self.panel.config.get("game_map_fast_ms", 80)))
 
     def hide(self):
         self.misses = 0
         if self.overlay is not None and self.overlay.isVisible():
             self.overlay.hide()
         if hasattr(self, "timer"):
-            self.timer.setInterval(int(self.panel.config.get("game_map_ms", 700)))
+            self.timer.setInterval(int(self.panel.config.get("game_map_ms", 1000)))
 
     def stop(self):
         self.timer.stop()

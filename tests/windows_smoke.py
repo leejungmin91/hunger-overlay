@@ -138,6 +138,34 @@ def main():
         "game_still_foreground": int(user32.GetForegroundWindow() or 0) == int(game.winId()),
     }
     over.hide()
+    import time
+
+    import numpy
+
+    from hunger_overlay import capture
+
+    ratio = screen.devicePixelRatio()
+    area = screen.geometry()
+    box = (area.x(), area.y(), round(area.width() * ratio), round(area.height() * ratio))
+    began = time.perf_counter()
+    for _ in range(10):
+        fast = capture.shrunk(*box, 960)
+    fast_ms = (time.perf_counter() - began) * 100
+    began = time.perf_counter()
+    for _ in range(10):
+        slow = screen.grabWindow(0).toImage().scaledToWidth(960)
+    slow_ms = (time.perf_counter() - began) * 100
+    same = None
+    if fast is not None:
+        qt = ocr.to_array(slow.convertToFormat(QImage.Format.Format_RGB888))
+        rows = min(qt.shape[0], fast[0].shape[0])
+        same = float(numpy.abs(qt[:rows].astype(int) - fast[0][:rows].astype(int)).mean())
+    report["capture"] = {
+        "fast_ms": round(fast_ms, 1),
+        "qt_ms": round(slow_ms, 1),
+        "shape": list(fast[0].shape) if fast is not None else None,
+        "mean_difference": same,
+    }
     from hunger_overlay import hotkey
 
     pressed = []
@@ -159,6 +187,7 @@ def main():
     focus = report["map_focus"]
     ok = ok and focus["noactivate"] and focus["game_was_foreground"] and focus["game_after_show"] and focus["game_after_click"]
     ok = ok and all(report["game_overlay"].values())
+    ok = ok and report["capture"]["shape"] is not None and report["capture"]["shape"][1] == 960 and report["capture"]["mean_difference"] < 25
     return 0 if ok else 1
 
 

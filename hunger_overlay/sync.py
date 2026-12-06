@@ -38,7 +38,7 @@ def run(config, html=None, fetch=None):
 
 
 def maps(config, found, fetch):
-    korean = lambda text: locres.translate(text, found) or text.strip()
+    korean = lambda text: locres.translate(text, found) or locres.translate(text.replace(" (quest objective)", ""), found) or text.strip()
     base = config.get("wiki_url", wiki.URL)
     done, failed = {}, {}
     for zone, slug in wiki.ZONES.items():

@@ -236,7 +236,7 @@ class MapWindow(QWidget):
                 painter.setPen(QPen(QColor("#1b1712"), 1.5))
                 painter.setBrush(QColor(style[cat][1]))
                 painter.drawPolygon(QPolygonF([QPointF(point.x(), point.y() - 6), QPointF(point.x() + 6, point.y()), QPointF(point.x(), point.y() + 6), QPointF(point.x() - 6, point.y())]))
-                labels.append((point, kinds[m[0]]["name"]))
+                labels.append((point, layers.kind_name(kinds[m[0]])))
             elif cat in style:
                 self.pin(painter, point, style[cat][0], style[cat][1], 9)
         for cat, points in dense.items():
