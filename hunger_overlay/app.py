@@ -41,6 +41,7 @@ class Panel(QWidget):
         super().__init__()
         self.config = config
         self.results = []
+        self.last = []
         self.message = "퀘스트 창을 찾는 중"
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
@@ -68,7 +69,7 @@ class Panel(QWidget):
     def place(self):
         self.screen_ = ocr.pick_screen(self.config["monitor"])
         screen = self.screen_.availableGeometry()
-        width, height = 340, min(220 + self.config["map_size"], screen.height())
+        width, height = 340, min(220 + (self.config["map_size"] if self.config.get("panel_map") else 0), screen.height())
         left = screen.x() + int(screen.width() * self.config["panel"][0])
         top = screen.y() + int(screen.height() * self.config["panel"][1])
         self.setGeometry(
@@ -124,6 +125,7 @@ class Panel(QWidget):
         elif result:
             self.empty = 0
             self.results = result
+            self.last = result
         else:
             self.empty += 1
             if self.empty >= 3:
@@ -138,7 +140,7 @@ class Panel(QWidget):
 
     def paintEvent(self, event):
         painter = QPainter(self)
-        draw(painter, self.width(), self.height(), self.results, self.message, self.config["map_size"], self.config.get("zone", ""))
+        draw(painter, self.width(), self.height(), self.results, self.message, self.config["map_size"] if self.config.get("panel_map") else 0, self.config.get("zone", ""))
 
 
 class Job(QThread):
@@ -191,6 +193,11 @@ class Tray:
             item = QAction(label, menu)
             item.triggered.connect(action)
             menu.addAction(item)
+        self.mini = QAction("패널에 작은 지도 보이기", menu)
+        self.mini.setCheckable(True)
+        self.mini.setChecked(bool(panel.config.get("panel_map")))
+        self.mini.triggered.connect(self.set_mini)
+        menu.insertAction(menu.actions()[2], self.mini)
         self.zones = QMenu("보여 줄 지도", menu)
         self.zones.aboutToShow.connect(self.fill_zones)
         menu.insertMenu(menu.actions()[-1], self.zones)
@@ -215,6 +222,15 @@ class Tray:
             return
         self.panel.setVisible(not self.panel.isVisible())
 
+    def set_mini(self, checked):
+        self.panel.config["panel_map"] = bool(checked)
+        try:
+            store.save_config(self.panel.config)
+        except OSError:
+            pass
+        self.panel.place()
+        self.panel.update()
+
     def toggle_map(self):
         if self.big is not None and self.big.isVisible():
             self.big.hide()
@@ -225,7 +241,7 @@ class Tray:
 
         self.panel.timer.stop()
         self.panel.hide()
-        self.big = mapview.MapWindow(self.panel.config, list(self.panel.results))
+        self.big = mapview.MapWindow(self.panel.config, list(self.panel.results or self.panel.last))
         self.big.closed.connect(self.map_closed)
         self.big.setGeometry(self.panel.screen_.geometry())
         self.big.show()
@@ -394,17 +410,19 @@ class Tray:
 def draw(painter, width, height, results, message, map_size, prefer=""):
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(QColor(16, 16, 18, 205))
-    painter.drawRoundedRect(QRectF(1, 1, width - 2, height - 2), 8, 8)
     inner = width - 2 * MARGIN
     if not results:
-        painter.setPen(QColor(200, 200, 200))
-        painter.setFont(QFont("Malgun Gothic", 10))
-        painter.drawText(QRectF(MARGIN, MARGIN, inner, 40), int(Qt.TextFlag.TextWordWrap), message)
-        return
+        font = QFont("Malgun Gothic", 9)
+        painter.setFont(font)
+        chip = min(inner, QFontMetrics(font).horizontalAdvance(message) + 2 * MARGIN)
+        painter.setBrush(QColor(16, 16, 18, 150))
+        painter.drawRoundedRect(QRectF(width - chip - 1, 1, chip, 24), 12, 12)
+        painter.setPen(QColor(180, 180, 180))
+        painter.drawText(QRectF(width - chip - 1, 1, chip, 24), int(Qt.AlignmentFlag.AlignCenter), message)
+        return 26
     sources = store.site_data().get("sources", {})
     zone = match.choose_map(results, prefer, sources)
-    path = store.map_image(zone)
+    path = store.map_image(zone) if map_size > 0 else None
     room = height - 2 * MARGIN
     rows = sum(1 + len(group.lines) for group in match.fit(results, 1000))
     kinds = list(dict.fromkeys(kind for result in results for kind, _, _ in match.finds(result, sources, zone))) if path else []
@@ -412,6 +430,13 @@ def draw(painter, width, height, results, message, map_size, prefer=""):
     shown = {index for row in legend for _, index, _ in row if index is not None}
     size = min(map_size, max(MAP_MIN, room - rows * ROW - MARGIN - len(legend) * ROW)) if path else 0
     groups = match.fit(results, (room - (size + MARGIN + len(legend) * ROW if path else 0)) // ROW)
+    picture = QPixmap(str(path)).scaled(inner, size, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation) if path else None
+    used = MARGIN + sum(1 + len(group.lines) for group in groups) * ROW + MARGIN
+    if picture is not None:
+        used += MARGIN + picture.height() + 2 + len(legend) * ROW
+    used = min(height, used)
+    painter.setBrush(QColor(16, 16, 18, 205))
+    painter.drawRoundedRect(QRectF(1, 1, width - 2, used - 2), 8, 8)
     y = MARGIN
 
     def write(text, left, color, bold=False):
@@ -449,11 +474,8 @@ def draw(painter, width, height, results, message, map_size, prefer=""):
                 amount = f"  {value.progress[0]}/{value.progress[1]}" if value.progress else ""
                 write(quest["objectives"][value.index]["text"] + amount, 20, QColor(235, 235, 235))
             y += ROW
-    if not path:
-        return
-    picture = QPixmap(str(path)).scaled(
-        inner, size, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
-    )
+    if picture is None:
+        return used
     top = y + MARGIN
     painter.drawPixmap(MARGIN, top, picture)
     painter.setPen(QPen(QColor(15, 15, 15, 220), 1))
@@ -474,6 +496,7 @@ def draw(painter, width, height, results, message, map_size, prefer=""):
                 left += 14
             painter.setPen(QColor(220, 220, 220))
             painter.drawText(QRectF(MARGIN + left, y, inner, ROW), int(Qt.AlignmentFlag.AlignVCenter), text)
+    return used
 
 
 def legend_rows(kinds, inner, most=2, limit=16):

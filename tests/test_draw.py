@@ -40,6 +40,31 @@ class LegendTest(unittest.TestCase):
         self.assertEqual(short[-1][-1][1:], (None, "+4"))
         self.assertEqual(app.legend_rows([], 316), [])
 
+    def test_panel_background_only_covers_what_it_shows(self):
+        from hunger_overlay import app, match
+
+        clear = QColor(0, 0, 0, 0)
+
+        def paint(results, map_size):
+            image = QImage(340, 480, QImage.Format.Format_ARGB32)
+            image.fill(clear)
+            painter = QPainter(image)
+            used = app.draw(painter, 340, 480, results, "퀘스트 창을 찾는 중", map_size)
+            painter.end()
+            return image, used
+
+        image, used = paint([], 260)
+        self.assertEqual(used, 26)
+        self.assertEqual(image.pixelColor(5, 60), clear)
+        self.assertNotEqual(image.pixelColor(330, 12), clear)
+        quest = {"name": "Q", "objectives": [{"text": "one"}, {"text": "two", "note": "n"}]}
+        result = match.Result(quest, 1.0, [match.Step(0, 1.0, None), match.Step(1, 1.0, (1, 3))])
+        image, used = paint([result], 0)
+        self.assertEqual(used, app.MARGIN * 2 + 4 * app.ROW)
+        self.assertNotEqual(image.pixelColor(170, used - 6), clear)
+        self.assertEqual(image.pixelColor(170, used + 4), clear)
+        self.assertEqual(image.pixelColor(170, 470), clear)
+
     def test_all_shapes_draw(self):
         from hunger_overlay import app
 
@@ -193,6 +218,7 @@ class FakePanel:
 
         self.config = dict(store.DEFAULTS)
         self.results = []
+        self.last = []
         self.timer = QTimer()
         self.timer.start(60000)
         self.screen_ = QGuiApplication.primaryScreen()
@@ -229,7 +255,12 @@ class TrayMapTest(unittest.TestCase):
         panel = FakePanel()
         tray = overlay.Tray.__new__(overlay.Tray)
         tray.app, tray.panel, tray.window, tray.big, tray.held, tray.capturing, tray.shot, tray.job = self.app, panel, None, None, False, False, None, None
+        from hunger_overlay import match
+
+        kept = match.Result({"name": "Q", "objectives": [{"text": "one"}]}, 1.0, [match.Step(0, 1.0, None)])
+        panel.last = [kept]
         tray.toggle_map()
+        self.assertEqual(tray.big.results, [kept])
         self.assertTrue(tray.big.isVisible())
         self.assertFalse(panel.visible)
         self.assertFalse(panel.timer.isActive())
