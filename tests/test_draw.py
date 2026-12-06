@@ -249,6 +249,33 @@ class TrayMapTest(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
 
+    def test_panel_hidden_by_default_and_tray_shows_it(self):
+        import tempfile
+        from pathlib import Path
+
+        from hunger_overlay import app as overlay
+        from hunger_overlay import store
+
+        self.assertFalse(store.DEFAULTS["panel_show"])
+        panel = FakePanel()
+        painted = []
+        panel.update = lambda: painted.append(panel.config["panel_show"])
+        tray = overlay.Tray.__new__(overlay.Tray)
+        tray.panel, tray.big = panel, None
+        old = store.CONFIG
+        with tempfile.TemporaryDirectory() as folder:
+            store.CONFIG = Path(folder) / "config.json"
+            try:
+                tray.toggle()
+                self.assertEqual(painted, [True])
+                tray.toggle()
+                self.assertEqual(painted, [True, False])
+            finally:
+                store.CONFIG = old
+        shown = overlay.Panel.__new__(overlay.Panel)
+        shown.config = {"panel_show": False}
+        self.assertIsNone(overlay.Panel.paintEvent(shown, None))
+
     def test_map_panel_calibrate_and_capture_do_not_overlap(self):
         from hunger_overlay import app as overlay
 
@@ -261,6 +288,9 @@ class TrayMapTest(unittest.TestCase):
         panel.last = [kept]
         tray.toggle_map()
         self.assertEqual(tray.big.results, [kept])
+        self.assertTrue(tray.big.windowFlags() & Qt.WindowType.WindowDoesNotAcceptFocus)
+        self.assertTrue(tray.big.testAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating))
+        self.assertEqual(tray.big.focusPolicy(), Qt.FocusPolicy.NoFocus)
         self.assertTrue(tray.big.isVisible())
         self.assertFalse(panel.visible)
         self.assertFalse(panel.timer.isActive())

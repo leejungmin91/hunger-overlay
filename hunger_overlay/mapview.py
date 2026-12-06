@@ -73,10 +73,11 @@ class MapWindow(QWidget):
     closed = pyqtSignal()
 
     def __init__(self, config, results):
-        super().__init__(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool)
+        super().__init__(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool | Qt.WindowType.WindowDoesNotAcceptFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setMouseTracking(True)
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.config = config
         self.results = results
         self.zone = config.get("map_zone") if config.get("map_zone") in wiki.ZONES else ""
@@ -393,7 +394,7 @@ class MapWindow(QWidget):
         self.text(painter, QRectF(x + 150, y + 10, inner - 150, 22), "상자 하나에서 나올 확률", 9, "#9d9587")
 
     def draw_hint(self, painter):
-        keys = [("Esc", "닫기"), ("휠", "확대"), ("끌기", "이동")]
+        keys = [("휠", "확대"), ("끌기", "이동")]
         if hotkey.parse(self.config.get("map_hotkey", "")):
             keys.insert(0, (self.config["map_hotkey"], "열기/닫기"))
         font = QFont(FONT, 10, QFont.Weight.Bold)

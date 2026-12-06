@@ -94,6 +94,33 @@ def main():
     }
     panel.grab().save(str(OUT / "panel.png"))
     panel.stop()
+    from hunger_overlay import mapview
+
+    game.activateWindow()
+    wait(app, 1)
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    before = int(user32.GetForegroundWindow() or 0)
+    big = mapview.MapWindow(dict(config), [])
+    big.setGeometry(screen.geometry())
+    big.show()
+    big.raise_()
+    wait(app, 1)
+    after_show = int(user32.GetForegroundWindow() or 0)
+    middle = big.area().center()
+    user32.SetCursorPos(int(middle.x() * ratio), int(middle.y() * ratio))
+    user32.mouse_event(0x2, 0, 0, 0, 0)
+    user32.mouse_event(0x4, 0, 0, 0, 0)
+    wait(app, 1)
+    after_click = int(user32.GetForegroundWindow() or 0)
+    map_hwnd = int(big.winId())
+    report["map_focus"] = {
+        "noactivate": bool(user32.GetWindowLongW(wintypes.HWND(map_hwnd), -20) & 0x08000000),
+        "game_was_foreground": before == int(game.winId()),
+        "game_after_show": after_show == int(game.winId()),
+        "game_after_click": after_click == int(game.winId()),
+        "map_ever_foreground": map_hwnd in (after_show, after_click),
+    }
+    big.hide()
     from hunger_overlay import hotkey
 
     pressed = []
@@ -112,6 +139,8 @@ def main():
     ok = report["quests"] == want and report["panel"]["transparent"] and report["panel"]["topmost"]
     ok = ok and report["panel"]["click_goes_to_game"] and not report["panel"]["click_goes_to_panel"]
     ok = ok and report["hotkey"]["registered"] and report["hotkey"]["fired"] >= 1 and not report["hotkey"]["taken_twice"]
+    focus = report["map_focus"]
+    ok = ok and focus["noactivate"] and focus["game_was_foreground"] and focus["game_after_show"] and focus["game_after_click"]
     return 0 if ok else 1
 
 

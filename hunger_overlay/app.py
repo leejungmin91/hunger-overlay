@@ -36,6 +36,7 @@ class Worker(QObject):
 class Panel(QWidget):
     tick = pyqtSignal(str, object)
     map_found = pyqtSignal(str)
+    status = pyqtSignal(str)
 
     def __init__(self, config):
         super().__init__()
@@ -124,6 +125,8 @@ class Panel(QWidget):
             self.results = []
         elif result:
             self.empty = 0
+            if [r.quest.get("name") for r in result] != [r.quest.get("name") for r in self.last]:
+                self.status.emit("추적 중: " + ", ".join(r.quest.get("name", "") for r in result))
             self.results = result
             self.last = result
         else:
@@ -139,6 +142,8 @@ class Panel(QWidget):
         self.thread.wait()
 
     def paintEvent(self, event):
+        if not self.config.get("panel_show"):
+            return
         painter = QPainter(self)
         draw(painter, self.width(), self.height(), self.results, self.message, self.config["map_size"] if self.config.get("panel_map") else 0, self.config.get("zone", ""))
 
@@ -178,7 +183,7 @@ class Tray:
         self.icon = QSystemTrayIcon(QIcon(dot), app)
         menu = QMenu()
         for label, action in (
-            ("보이기/숨기기", self.toggle),
+            ("퀘스트 글자 창 보이기/숨기기", self.toggle),
             ("큰 지도 열기/닫기", self.toggle_map),
             ("지금 보이는 퀘스트 등록", lambda: panel.ask("learn")),
             ("지금 읽은 글자 보기", lambda: panel.ask("peek")),
@@ -208,6 +213,7 @@ class Tray:
         self.shot = None
         self.capturing = False
         panel.map_found.connect(self.map_titled)
+        panel.status.connect(lambda text: self.icon.setToolTip("Hunger overlay\n" + text))
         self.icon.setContextMenu(menu)
         self.icon.activated.connect(self.clicked)
         self.icon.setToolTip("Hunger overlay")
@@ -220,7 +226,12 @@ class Tray:
     def toggle(self):
         if self.big is not None and self.big.isVisible():
             return
-        self.panel.setVisible(not self.panel.isVisible())
+        self.panel.config["panel_show"] = not self.panel.config.get("panel_show")
+        try:
+            store.save_config(self.panel.config)
+        except OSError:
+            pass
+        self.panel.update()
 
     def set_mini(self, checked):
         self.panel.config["panel_map"] = bool(checked)
@@ -246,7 +257,6 @@ class Tray:
         self.big.setGeometry(self.panel.screen_.geometry())
         self.big.show()
         self.big.raise_()
-        self.big.activateWindow()
 
     def map_closed(self):
         if self.window is None and not self.capturing and not self.held:
