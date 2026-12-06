@@ -5,3 +5,4 @@ config.json
 data/quests.json
 data/maps/*
 !data/maps/.gitkeep
+candidates/
