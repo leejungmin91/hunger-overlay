@@ -1,0 +1,159 @@
+import sys
+
+from PyQt6.QtCore import QObject, QPointF, QRectF, Qt, QThread, QTimer, pyqtSignal
+from PyQt6.QtGui import QPainter
+
+from . import gamemap, layers, mapview, ocr, store
+
+GAME_LAYERS = ["extraction", "boss", "dungeon_entrance", "door_locked", "quest"]
+MISSES = 2
+
+
+class Overlay(mapview.MapWindow):
+    def __init__(self, config, results):
+        super().__init__(config, results)
+        self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowTransparentForInput)
+        saved = config.get("game_layers")
+        self.shown = set(saved) if isinstance(saved, list) else set(GAME_LAYERS)
+        self.floor = "surface"
+        self.affine = None
+
+    def save(self):
+        pass
+
+    def aim(self, zone, affine, results):
+        self.zone, self.affine, self.results = zone, affine, results
+        self.update()
+
+    def area(self):
+        return QRectF(self.rect())
+
+    def frame(self):
+        if self.affine is None:
+            return QRectF(self.rect())
+        left, top = gamemap.place(self.affine, 0, 0)
+        right, bottom = gamemap.place(self.affine, 1, 1)
+        return QRectF(left, top, right - left, bottom - top)
+
+    def to_screen(self, x, y, frame):
+        if self.affine is None:
+            return super().to_screen(x, y, frame)
+        return QPointF(*gamemap.place(self.affine, x, y))
+
+    def backdrop(self, painter, zone, area, frame):
+        return bool(zone) and self.affine is not None
+
+    def border(self, painter, area):
+        pass
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        self.hits = []
+        zone = store.wiki_zone(self.zone)
+        sources = store.site_data().get("sources", {})
+        quests = layers.tracked(self.results, sources, self.zone, zone, self.floor) if zone else []
+        self.draw_map(painter, zone, quests)
+        painter.end()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if sys.platform == "win32":
+            import ctypes
+
+            ctypes.windll.user32.SetWindowDisplayAffinity(int(self.winId()), 0x11)
+
+
+class Looker(QObject):
+    found = pyqtSignal(object)
+
+    def __init__(self):
+        super().__init__()
+        self.matcher = None
+        self.fresh = False
+
+    def look(self, image, scale):
+        try:
+            if self.matcher is None or self.fresh:
+                self.fresh = False
+                self.matcher = gamemap.load()
+            hit = self.matcher.find(image)
+            if hit is not None:
+                zone, affine, count = hit
+                affine = [[value / scale for value in row] for row in affine]
+                hit = (zone, affine, count)
+            self.found.emit(hit)
+        except Exception:
+            self.found.emit(None)
+
+
+class Watcher(QObject):
+    ask = pyqtSignal(object, float)
+
+    def __init__(self, panel, blocked):
+        super().__init__()
+        self.panel = panel
+        self.blocked = blocked
+        self.overlay = None
+        self.misses = 0
+        self.busy = False
+        self.thread = QThread(self)
+        self.looker = Looker()
+        self.looker.moveToThread(self.thread)
+        self.ask.connect(self.looker.look)
+        self.looker.found.connect(self.take)
+        self.thread.start()
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.tick)
+        if panel.config.get("game_map", True):
+            self.timer.start(int(panel.config.get("game_map_ms", 700)))
+
+    def refresh(self):
+        self.looker.fresh = True
+
+    def tick(self):
+        if self.blocked():
+            self.hide()
+            return
+        if self.busy:
+            return
+        if self.looker.matcher is not None and not self.looker.matcher.refs and not self.looker.fresh:
+            return
+        shot = self.panel.screen_.grabWindow(0).toImage()
+        if shot.isNull() or shot.width() == 0:
+            return
+        ratio = shot.devicePixelRatio()
+        scale = min(1.0, gamemap.WIDTH / shot.width())
+        if scale < 1:
+            shot = shot.scaledToWidth(gamemap.WIDTH, Qt.TransformationMode.SmoothTransformation)
+        self.busy = True
+        self.ask.emit(ocr.to_array(shot), scale * ratio)
+
+    def take(self, hit):
+        self.busy = False
+        if self.blocked() or not self.panel.config.get("game_map", True):
+            self.hide()
+            return
+        if hit is None:
+            self.misses += 1
+            if self.misses >= MISSES:
+                self.hide()
+            return
+        self.misses = 0
+        zone, affine, _ = hit
+        if self.overlay is None:
+            self.overlay = Overlay(self.panel.config, [])
+        self.overlay.setGeometry(self.panel.screen_.geometry())
+        self.overlay.aim(zone, affine, list(self.panel.results or self.panel.last))
+        if not self.overlay.isVisible():
+            self.overlay.show()
+
+    def hide(self):
+        self.misses = 0
+        if self.overlay is not None and self.overlay.isVisible():
+            self.overlay.hide()
+
+    def stop(self):
+        self.timer.stop()
+        self.thread.quit()
+        self.thread.wait()

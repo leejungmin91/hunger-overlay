@@ -207,13 +207,10 @@ class MapWindow(QWidget):
         area = self.area()
         painter.save()
         painter.setClipRect(area)
-        image = picture(self.zone) if zone else None
-        if image is None:
-            self.text(painter, area, "지도 자료가 없어요.\n트레이 메뉴 → 퀘스트 자료 받기", 14, "#e8e2d4", True, Qt.AlignmentFlag.AlignCenter)
+        frame = self.frame()
+        if not self.backdrop(painter, zone, area, frame):
             painter.restore()
             return
-        frame = self.frame()
-        painter.drawPixmap(frame, image, QRectF(image.rect()))
         kinds = zone["kinds"]
         style = {cat: (glyph, color) for cat, _, glyph, color, _ in layers.LAYERS}
         markers = layers.visible(zone, self.shown, self.floor)
@@ -277,6 +274,17 @@ class MapWindow(QWidget):
                 painter.drawEllipse(point, 20, 20)
                 self.badge(painter, QPointF(point.x() + 15, point.y() - 15), quest["number"])
         painter.restore()
+        self.border(painter, area)
+
+    def backdrop(self, painter, zone, area, frame):
+        image = picture(self.zone) if zone else None
+        if image is None:
+            self.text(painter, area, "지도 자료가 없어요.\n트레이 메뉴 → 퀘스트 자료 받기", 14, "#e8e2d4", True, Qt.AlignmentFlag.AlignCenter)
+            return False
+        painter.drawPixmap(frame, image, QRectF(image.rect()))
+        return True
+
+    def border(self, painter, area):
         painter.setPen(QPen(QColor(255, 255, 255, 40), 1))
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawRect(area)

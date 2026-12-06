@@ -121,6 +121,23 @@ def main():
         "map_ever_foreground": map_hwnd in (after_show, after_click),
     }
     big.hide()
+    from hunger_overlay import gameview
+
+    over = gameview.Overlay(dict(config), [])
+    over.setGeometry(screen.geometry())
+    over.aim("sarlat", [[400, 0, 200], [0, 400, 100]], [])
+    over.show()
+    wait(app, 1)
+    affinity = wintypes.DWORD(0)
+    user32.GetWindowDisplayAffinity(wintypes.HWND(int(over.winId())), ctypes.byref(affinity))
+    over_style = user32.GetWindowLongW(wintypes.HWND(int(over.winId())), -20)
+    report["game_overlay"] = {
+        "hidden_from_capture": affinity.value == 0x11,
+        "transparent": bool(over_style & 0x20),
+        "noactivate": bool(over_style & 0x08000000),
+        "game_still_foreground": int(user32.GetForegroundWindow() or 0) == int(game.winId()),
+    }
+    over.hide()
     from hunger_overlay import hotkey
 
     pressed = []
@@ -141,6 +158,7 @@ def main():
     ok = ok and report["hotkey"]["registered"] and report["hotkey"]["fired"] >= 1 and not report["hotkey"]["taken_twice"]
     focus = report["map_focus"]
     ok = ok and focus["noactivate"] and focus["game_was_foreground"] and focus["game_after_show"] and focus["game_after_click"]
+    ok = ok and all(report["game_overlay"].values())
     return 0 if ok else 1
 
 

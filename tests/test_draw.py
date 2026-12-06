@@ -282,12 +282,15 @@ class TrayMapTest(unittest.TestCase):
         panel = FakePanel()
         tray = overlay.Tray.__new__(overlay.Tray)
         tray.app, tray.panel, tray.window, tray.big, tray.held, tray.capturing, tray.shot, tray.job = self.app, panel, None, None, False, False, None, None
+        hidden = []
+        tray.watcher = type("W", (), {"hide": lambda self: hidden.append(1)})()
         from hunger_overlay import match
 
         kept = match.Result({"name": "Q", "objectives": [{"text": "one"}]}, 1.0, [match.Step(0, 1.0, None)])
         panel.last = [kept]
         tray.toggle_map()
         self.assertEqual(tray.big.results, [kept])
+        self.assertEqual(hidden, [1])
         self.assertTrue(tray.big.windowFlags() & Qt.WindowType.WindowDoesNotAcceptFocus)
         self.assertTrue(tray.big.testAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating))
         self.assertEqual(tray.big.focusPolicy(), Qt.FocusPolicy.NoFocus)

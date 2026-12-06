@@ -203,10 +203,16 @@ class Tray:
         self.mini.setChecked(bool(panel.config.get("panel_map")))
         self.mini.triggered.connect(self.set_mini)
         menu.insertAction(menu.actions()[2], self.mini)
+        self.over = QAction("게임 지도(M) 위에 표시", menu)
+        self.over.setCheckable(True)
+        self.over.setChecked(bool(panel.config.get("game_map", True)))
+        self.over.triggered.connect(self.set_over)
+        menu.insertAction(menu.actions()[2], self.over)
         self.zones = QMenu("보여 줄 지도", menu)
         self.zones.aboutToShow.connect(self.fill_zones)
         menu.insertMenu(menu.actions()[-1], self.zones)
         self.menu = menu
+        self.watcher = None
         self.job = None
         self.big = None
         self.held = False
@@ -233,6 +239,22 @@ class Tray:
             pass
         self.panel.update()
 
+    def blocked(self):
+        return (self.big is not None and self.big.isVisible()) or self.window is not None or self.capturing or self.held
+
+    def set_over(self, checked):
+        self.panel.config["game_map"] = bool(checked)
+        try:
+            store.save_config(self.panel.config)
+        except OSError:
+            pass
+        if self.watcher is not None:
+            if checked:
+                self.watcher.timer.start(int(self.panel.config.get("game_map_ms", 700)))
+            else:
+                self.watcher.timer.stop()
+                self.watcher.hide()
+
     def set_mini(self, checked):
         self.panel.config["panel_map"] = bool(checked)
         try:
@@ -252,6 +274,8 @@ class Tray:
 
         self.panel.timer.stop()
         self.panel.hide()
+        if self.watcher is not None:
+            self.watcher.hide()
         self.big = mapview.MapWindow(self.panel.config, list(self.panel.results or self.panel.last))
         self.big.closed.connect(self.map_closed)
         self.big.setGeometry(self.panel.screen_.geometry())
@@ -266,6 +290,8 @@ class Tray:
     def pause(self):
         self.panel.timer.stop()
         self.panel.hide()
+        if self.watcher is not None:
+            self.watcher.hide()
         if self.big is not None and self.big.isVisible():
             self.big.hide()
         QApplication.processEvents()
@@ -357,6 +383,8 @@ class Tray:
         from . import mapview
 
         mapview.pictures.clear()
+        if self.watcher is not None:
+            self.watcher.refresh()
         if self.big is not None:
             self.big.update()
         self.panel.update()
@@ -572,7 +600,10 @@ def run():
     panel = Panel(store.load_config())
     panel.show()
     tray = Tray(app, panel)
-    from . import hotkey
+    from . import gameview, hotkey
+
+    tray.watcher = gameview.Watcher(panel, tray.blocked)
+    app.aboutToQuit.connect(tray.watcher.stop)
 
     key = hotkey.Hotkey(panel.config.get("map_hotkey", "Ctrl+M"), tray.toggle_map)
     if sys.platform == "win32" and not key.registered:
