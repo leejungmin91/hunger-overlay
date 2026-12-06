@@ -1,67 +1,127 @@
-# Hunger overlay (개인용, 비공식)
+# Hunger overlay (personal, unofficial)
 
-HUNGER 화면 오른쪽의 퀘스트 추적 창 글자를 읽어서(OCR) 등록해 둔 퀘스트를 찾고, 남은 단계와 내 메모, 지도 위 표시를
-게임 위 작은 창에 보여 줘요. 화면 캡처만 쓰고 게임 프로세스, 메모리, 파일, 입력은 건드리지 않아요. 내 위치나 다른
-플레이어는 추적하지 않아요.
+[한국어](README.ko.md)
 
-Good Fun Corporation과 관계없는 개인 도구예요. 게임 약관(EULA) 4.2.5는 제3자 프로그램을 게임과 함께 쓰는 것을 넓게
-금지하고 있어서, 쓰는 책임은 각자에게 있어요.
+A small Windows overlay for the Steam game HUNGER. It reads your tracked quests from the screen. When you open the
+game's own map with **M**, it draws hungermap-style markers on top of it: extraction points, bosses, dungeon
+entrances, locked doors, quest objectives and the containers that drop your quest items. Hover a marker to see what
+it is. A separate large map window (**Ctrl+M**) works like hungermap.wiki, with zoom, pan and layers.
 
-## 설치 (윈도우)
+This is a personal convenience tool and is not affiliated with Good Fun Corporation. Section 4.2.5 of the game's
+EULA broadly forbids using third-party programs with the game, so you use it at your own risk.
 
-1. [Releases](../../releases)에서 `HungerOverlay-windows.zip`을 받아 원하는 폴더에 압축을 풀어요.
-2. `HungerOverlay\HungerOverlay.exe`를 실행해요. 서명이 없는 프로그램이라 "Windows의 PC 보호" 창이 뜨면
-   "추가 정보 → 실행"을 눌러요.
-3. 작업 표시줄 오른쪽 아래(숨긴 아이콘 안)에 노란 네모 아이콘이 생겨요. 왼쪽 클릭은 안내 창 보이기/숨기기, 오른쪽
-   클릭은 메뉴예요.
+## What it does and does not touch
 
-게임은 창 모드나 테두리 없는 창 모드로 두세요. 독점 전체 화면에서는 안내 창이 안 보여요.
+- It only captures the screen. It never reads or writes game memory, injects code, touches game files or automates
+  play, and it does not track your position or other players.
+- It registers one global hotkey with Windows (`RegisterHotKey`, default Ctrl+M) to open the large map window. It
+  never reads, blocks or sends any other key. The **M** key stays with the game.
+- While the markers are on the game map, it asks Windows for the cursor position so that it can show tooltips. It
+  installs no input hooks.
+- It runs at below-normal priority, so the game gets the CPU first.
 
-## 처음 한 번
+## Install (Windows)
 
-1. 한글 패치를 쓴다면 먼저 설치해 두세요. 처음 실행하면 프로그램이 알아서 **퀘스트 자료**를 받아요.
-   - 퀘스트와 지도 위치: 팬 사이트 [HungerMap](https://hungermap.app/)의 공개 페이지를 내 PC로 받아요.
-   - 한글 이름: Steam 게임 폴더 `Hunger\Content\Paks`에 설치된 한글 패치 파일(`*_P.pak`)에서 읽기만 해요.
-     게임 원본 파일은 열지 않고, 게임 폴더에 아무것도 쓰지 않아요.
-   - 받은 자료는 exe 옆 `data\site.json`에만 저장돼요. 다시 받으려면 메뉴 → **퀘스트 자료 받기**.
-2. 게임에서 지도를 열고(끝까지 축소) 메뉴 → **지도 화면 저장**. 지도 제목을 읽어 어느 지역인지 알아내 저장해요.
-   지역마다 한 번씩 하면 돼요.
-3. 퀘스트 일지(J)에서 퀘스트를 추적 창에 고정해요.
-4. 메뉴 → **읽을 영역과 창 자리 정하기**: 화면이 멈춘 그림으로 바뀌면 추적 창 글자를 왼쪽 버튼으로 끌어 감싸고,
-   안내 창을 둘 곳을 오른쪽 클릭한 뒤 Enter. 안내 창이 읽는 영역과 겹치지 않게 해요.
-5. 메뉴 → **지금 읽은 글자 보기**로 글자가 제대로 읽히는지 확인해요.
+1. Download `HungerOverlay-windows.zip` from [Releases](../../releases) and unzip it anywhere.
+2. Run `HungerOverlay\HungerOverlay.exe`. The program is not signed. If "Windows protected your PC" appears, choose
+   "More info → Run anyway".
+3. A yellow square appears in the tray (bottom right, possibly among the hidden icons). Right-click it for the menu.
 
-큰 지도 창의 지도와 표시는 hungermap.wiki, 재료가 나올 확률은 hungermap.app에서 처음 한 번 받아요(약 1분, 4MB).
-가까운 표시는 묶어서 개수로 보여 주고, 확대하면 풀려요. 아이콘은 Lucide(ISC 라이선스, `hunger_overlay/icons`)를 써요.
+Run the game in windowed or borderless mode. Nothing can be drawn over exclusive full screen.
 
-안내 창 지도에서 숫자 원은 퀘스트 위치, 작은 모양은 필요한 재료가 나오는 상자예요. 색은 퀘스트 번호와 같고,
-모양이 어떤 상자인지는 지도 아래에 나와요(예: ● 참나무 통, ■ 밀가루 포대). v0.3.0에서 받은 자료는 모양이 하나로만
-보이니 **퀘스트 자료 받기**를 한 번 더 누르세요.
+## First run
 
-## 메뉴
+1. If you play with a Korean patch, install it first. On the first start the program fetches the **quest data**
+   (about a minute, about 4 MB):
+   - quests, item sources and drop chances from the public pages of [hungermap.app](https://hungermap.app/);
+   - map tiles and markers from [hungermap.wiki](https://hungermap.wiki/);
+   - Korean names from the Korean patch file (`*_P.pak`) in the game's `Hunger\Content\Paks` folder, read only. The
+     game's own files are never opened, and nothing is written in the game folder.
 
-| 메뉴 | 하는 일 |
+   Everything is saved next to the exe in `data\`. To fetch again, use **퀘스트 자료 받기** (fetch quest data).
+2. In the quest journal (J), pin your quests to the tracker.
+3. Use **읽을 영역과 창 자리 정하기** (set reading area) once. The screen freezes; drag around the tracker text with
+   the left button, right-click where the optional quest panel should go, and press Enter.
+4. **지금 읽은 글자 보기** (show what was read) shows the text it read and the quests it found.
+
+The menu is in Korean; the table under "Tray menu" gives each item in English.
+
+## Using it in game
+
+- **On the game map (M):** open the map as usual. Within about a second the overlay recognises the zone by matching
+  the screen against the wiki map, and draws the markers on top. They follow when you zoom or drag, a little late,
+  because they follow the captured screen. Hover a marker for a tooltip. Turn this off with **게임 지도(M) 위에
+  표시**. The game shows its map only for zones whose map item you have studied.
+- **Large map window (Ctrl+M):** a full-screen window like hungermap.wiki. On the left: zone tabs, a surface/dungeon
+  filter and layer toggles. On the right: the tracked quests with their item sources and drop chances. Use the wheel
+  to zoom, drag to pan, and click a numbered group to zoom into it. Press Ctrl+M again to close it. It never takes
+  keyboard focus, so the game keeps its sound and input.
+- **Quest panel:** hidden by default. **퀘스트 글자 창 보이기/숨기기** shows a small click-through panel with the
+  remaining steps and your notes.
+
+Nearby markers are grouped into one circle with a count. Tracked quest spots get a coloured ring with the quest's
+number. Containers that drop the items you need get a coloured shape for each container type.
+
+## How often it reads
+
+Reading quest text (OCR) is the heaviest part, so it runs rarely:
+
+- With the panel hidden, quests are read every 15 s, and every 30 s once the result stops changing or no quest is
+  found. With the panel shown, the intervals are 2 s, 8 s and 5 s.
+- Nothing is read while the markers are on the game map. When the map opens, the quest area captured in the seconds
+  before is read once, so the markers match the tracker as it was just before you pressed M.
+- If the quest area has not changed, the last reading is reused, with a fresh read at least every 30 s.
+- OCR runs on one CPU core. Checking whether the game map is open takes one small screen copy and about 15 ms each
+  second.
+
+## Tray menu
+
+| Menu | What it does |
 | --- | --- |
-| 큰 지도 열기/닫기 | 헝거맵처럼 큰 지도 창을 띄움. 휠로 확대, 끌어서 이동, 왼쪽 목록에서 표시 묶음 켜고 끄기, Esc로 닫기 |
-| 퀘스트 자료 받기 | 사이트 자료, 위키 지도와 한글 패치 이름을 다시 받아 `data\site.json`, `data\wiki`에 저장 |
-| 지도 화면 저장 | 게임 지도를 연 채로 누르면 지도 그림을 잘라 `data\maps`에 저장 |
-| 보여 줄 지도 | 자동(표시할 위치가 가장 많은 지도) 또는 지역을 직접 고르기 |
-| 지금 보이는 퀘스트 등록 | 자료에 없는 퀘스트를 추적 창에서 읽어 `data\quests.json`에 추가 |
-| 지금 읽은 글자 보기 | 읽힌 글자와 찾은 퀘스트를 보여 줌(점검용) |
-| 읽을 영역과 창 자리 정하기 | 위 4번 |
-| 지도 위치 찍기 | 단계와 지도를 고른 뒤 지도 그림에서 위치를 클릭 |
-| 퀘스트 메모 고치기 | 지금 보이는 퀘스트를 `quests.json`에 넣고 메모장으로 열어요. `note`에 메모 |
-| 지도 그림 폴더 열기 | `data\maps` 폴더 |
+| 퀘스트 글자 창 보이기/숨기기 | Show or hide the quest panel |
+| 큰 지도 열기/닫기 | Open or close the large map window (also Ctrl+M) |
+| 게임 지도(M) 위에 표시 | Draw markers over the game's own map (on by default) |
+| 패널에 작은 지도 보이기 | Show a small map in the quest panel |
+| 지금 보이는 퀘스트 등록 | Read the tracker and add a quest that is missing from the data |
+| 지금 읽은 글자 보기 | Show the text read and the quests found (for checking) |
+| 읽을 영역과 창 자리 정하기 | Set the reading area and the panel position |
+| 퀘스트 자료 받기 | Fetch the site data, wiki maps and Korean names again |
+| 지도 화면 저장 | With the game map open, save a picture of it to `data\maps` |
+| 지도 위치 찍기 | Pick a step and a map, then click its spot on the picture |
+| 퀘스트 메모 고치기 | Open `data\quests.json` in Notepad to add notes (`note`) |
+| 지도 그림 폴더 열기 | Open `data\maps` |
+| 보여 줄 지도 | Let the panel map pick a zone itself, or choose one |
+| 끝내기 | Quit |
 
-안내 창에는 고정한 퀘스트마다 남은 단계가 나와요. 퀘스트 이름 앞 빨간 번호는 아래 지도 위 같은 번호의 위치예요.
-자리가 모자라면 퀘스트 이름 옆 `+숫자`가 숨긴 단계 수예요. 지도 위치는 사이트 기준이라 게임 업데이트 뒤에는 조금
-어긋날 수 있어요. 설정 파일은 exe 옆 `config.json`(`interval_ms`, `language`: `korean` 또는 `en`, `map_size`,
-`patch_pak`: 한글 패치 파일 경로를 직접 지정할 때)이에요. 영어로 플레이한다면 `language`를 `en`으로 바꾸고 자료를 다시
-받으세요.
+## Settings
 
-## 소스로 실행 (개발용)
+Settings are in `config.json` next to the exe. The main keys:
 
-Python 3.12에서 `pip install -r requirements.txt` 후 `python -m hunger_overlay`(트레이), `read`/`learn`
-`[--image 그림 --whole --out 파일]`, `calibrate`, `mark "<퀘스트>" <단계 번호> <지도 이름>`.
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `language` | `korean` | OCR language. Set `en` if you play in English, then fetch the data again |
+| `map_hotkey` | `Ctrl+M` | Hotkey for the large map window: a letter or digit with Ctrl, Alt, Shift or Win, or F1 to F12 |
+| `game_map` | `true` | Draw markers over the game's map |
+| `game_map_ms`, `game_map_fast_ms` | `1000`, `80` | Milliseconds between checks for the game map while it is closed, and while following it |
+| `panel_show` | `false` | Show the quest panel |
+| `quest_ms` | `15000` | Quest reading interval while the panel is hidden |
+| `interval_ms` | `2000` | Quest reading interval while the panel is shown |
+| `ocr_threads` | `1` | CPU threads used for OCR |
+| `patch_pak` | (found automatically) | Path to the Korean patch file, if it is not found automatically |
 
-점검: `python -m unittest discover -s tests`. 윈도우 빌드와 화면 캡처 점검은 GitHub Actions(`windows`)에서 돌아요.
+## Data and licences
+
+Quest and map data is fetched on your own PC while the program runs and is never stored in this repository.
+hungermap.app and hungermap.wiki say their data comes from the game files, and it has no licence, so neither the
+repository nor the release zip contains any of it. The icons are [Lucide](https://lucide.dev/) (ISC licence, see
+`hunger_overlay/icons/LICENSE-lucide.txt`). Korean names for markers that the patch does not translate are this
+project's own translations (`hunger_overlay/names.py`).
+
+## Running from source
+
+With Python 3.12, run `pip install -r requirements.txt`, then `python -m hunger_overlay` for the tray app. Other
+commands: `read` and `learn` `[--image FILE --whole --out FILE]`, `calibrate`, `sync`, `mapshot --out FILE`, and
+`mark "<quest>" <step number> <map name>`.
+
+Checks: `python -m unittest discover -s tests`. The Windows build and the Windows checks (screen capture, OCR,
+click-through windows, focus, hotkey) run in GitHub Actions (`windows`).

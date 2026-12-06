@@ -39,7 +39,7 @@ jobs:
         shell: pwsh
         run: |
           Remove-Item -Recurse -Force dist/HungerOverlay/data, dist/HungerOverlay/config.json, dist/HungerOverlay/read-*.txt, dist/HungerOverlay/map.png -ErrorAction SilentlyContinue
-          Copy-Item README.md dist/HungerOverlay/
+          Copy-Item README.md, README.ko.md dist/HungerOverlay/
           Compress-Archive -Path dist/HungerOverlay -DestinationPath HungerOverlay-windows.zip
       - uses: actions/upload-artifact@v4
         if: always()
