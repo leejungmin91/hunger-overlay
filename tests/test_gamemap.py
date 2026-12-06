@@ -145,6 +145,8 @@ class OverlayTest(unittest.TestCase):
                 panel.config = dict(store.DEFAULTS, game_map=False)
                 panel.results, panel.last = [], []
                 watcher = gameview.Watcher.__new__(gameview.Watcher)
+                gameview.QObject.__init__(watcher)
+                watcher.history = []
                 watcher.panel, watcher.blocked, watcher.overlay, watcher.misses, watcher.busy = panel, lambda: False, overlay, 0, True
                 from PyQt6.QtCore import QTimer
 

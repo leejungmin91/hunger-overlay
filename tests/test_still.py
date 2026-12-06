@@ -118,7 +118,7 @@ class StillTest(unittest.TestCase):
 
         panel = app.Panel.__new__(app.Panel)
         app.QWidget.__init__(panel)
-        panel.config = {"interval_ms": 2000}
+        panel.config = {"interval_ms": 2000, "panel_show": True}
         panel.results, panel.last, panel.empty, panel.steady, panel.message = [], [], 0, 0, ""
         panel.timer = QTimer()
         panel.timer.setInterval(2000)
@@ -135,6 +135,73 @@ class StillTest(unittest.TestCase):
         self.assertEqual(panel.timer.interval(), 5000)
         panel.show_result(one)
         self.assertEqual(panel.timer.interval(), 2000)
+        panel.config["panel_show"] = False
+        panel.pace()
+        self.assertEqual(panel.timer.interval(), 15000)
+        for _ in range(3):
+            panel.show_result(list(one))
+        self.assertEqual(panel.timer.interval(), 30000)
+
+    def test_quests_are_read_from_the_frame_before_the_game_map_opened(self):
+        from PyQt6.QtCore import QTimer
+
+        from hunger_overlay import app, gameview, match, store
+
+        regions = iter(["r1", "r2", "r3", "r4"])
+        asked = []
+        panel = type("P", (), {})()
+        panel.config, panel.results, panel.last = {}, [], []
+        panel.screen_ = self.app.primaryScreen()
+        panel.ask = lambda mode, image: asked.append((mode, image))
+        shown = type("O", (), {"visible": False, "zone": "", "affine": None})()
+        shown.isVisible = lambda: shown.visible
+        shown.show = lambda: setattr(shown, "visible", True)
+        shown.hide = lambda: setattr(shown, "visible", False)
+        shown.setGeometry = lambda rect: None
+        shown.aim = lambda zone, affine, results: None
+        watcher = gameview.Watcher.__new__(gameview.Watcher)
+        gameview.QObject.__init__(watcher)
+        watcher.timer = QTimer()
+        watcher.panel, watcher.overlay, watcher.misses, watcher.busy, watcher.seen = panel, shown, 0, False, None
+        watcher.history = []
+        watcher.blocked = lambda: False
+        watcher.looker = type("L", (), {"matcher": None, "fresh": False})()
+        watcher.ask = type("A", (), {"emit": lambda self, image, factor, zone: None})()
+        watcher.quest_region = lambda: next(regions)
+        frames = iter([numpy.full((54, 96, 3), v, numpy.uint8) for v in (10, 60, 110, 160)])
+        watcher.grab = lambda: (next(frames), 1.0)
+        watcher.tick()
+        watcher.busy = False
+        watcher.take(None)
+        watcher.tick()
+        watcher.busy = False
+        watcher.take(None)
+        watcher.tick()
+        watcher.busy = False
+        watcher.take(("sarlat", [[1, 0, 0], [0, 1, 0]], 50))
+        self.assertEqual(asked, [("before", "r1"), ("before", "r2")])
+        self.assertTrue(shown.visible)
+        watcher.tick()
+        watcher.busy = False
+        watcher.take(("sarlat", [[1, 0, 0], [0, 1, 0]], 50))
+        self.assertEqual(len(asked), 2)
+
+        quest = {"name": "Q", "objectives": [{"text": "Find the well."}]}
+        used = []
+        reader = app.Panel.__new__(app.Panel)
+        app.QWidget.__init__(reader)
+        reader.show_result = lambda result: used.append(result)
+        old = store.load_quests
+        store.load_quests = lambda: [quest]
+        try:
+            reader.use("before", [["Something else"]])
+            self.assertEqual(used, [])
+            reader.use("before", [["Q", "Find the well."]])
+            self.assertEqual([r.quest["name"] for r in used[0]], ["Q"])
+            reader.use("before", RuntimeError("x"))
+            self.assertEqual(len(used), 1)
+        finally:
+            store.load_quests = old
 
     def test_map_matching_skips_a_still_screen_only_while_showing_a_match(self):
         from hunger_overlay import gameview
@@ -150,6 +217,8 @@ class StillTest(unittest.TestCase):
         watcher.timer = QTimer()
         watcher.panel = type("P", (), {"results": [], "last": ["kept"], "config": {}})()
         watcher.blocked, watcher.busy, watcher.seen, watcher.overlay, watcher.misses = (lambda: False), False, None, shown, 0
+        watcher.history = []
+        watcher.quest_region = lambda: None
         watcher.looker = type("L", (), {"matcher": None, "fresh": False})()
         watcher.grab = lambda: (still, 1.0)
         watcher.ask = type("A", (), {"emit": lambda self, image, factor, zone: asked.append(1)})()

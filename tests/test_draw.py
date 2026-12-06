@@ -248,6 +248,12 @@ class FakePanel:
         self.screen_ = QGuiApplication.primaryScreen()
         self.visible = True
 
+    def base(self):
+        return 15000
+
+    def pace(self):
+        pass
+
     def show(self):
         self.visible = True
 

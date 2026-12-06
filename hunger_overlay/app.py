@@ -73,7 +73,7 @@ class Panel(QWidget):
         self.busy = False
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.ask)
-        self.timer.start(config["interval_ms"])
+        self.timer.start(self.base())
         self.ask()
 
     def place(self):
@@ -117,7 +117,7 @@ class Panel(QWidget):
         try:
             self.use(mode, blocks)
         except Exception as error:
-            if mode == "show":
+            if mode in ("show", "before"):
                 self.show_result(error)
             else:
                 tell("오류", str(error))
@@ -128,6 +128,10 @@ class Panel(QWidget):
     def use(self, mode, blocks):
         if mode == "show":
             self.show_result(blocks if isinstance(blocks, Exception) else match.find_all(blocks, store.load_quests()))
+        elif mode == "before":
+            found = [] if isinstance(blocks, Exception) else match.find_all(blocks, store.load_quests())
+            if found:
+                self.show_result(found)
         elif mode == "map":
             self.map_found.emit("" if isinstance(blocks, Exception) else " ".join(line for block in blocks for line in block))
         elif isinstance(blocks, Exception):
@@ -163,12 +167,16 @@ class Panel(QWidget):
         self.pace()
         self.update()
 
+    def base(self):
+        return int(self.config["interval_ms"]) if self.config.get("panel_show") else int(self.config.get("quest_ms", 15000))
+
     def pace(self):
-        base = int(self.config["interval_ms"])
+        base = self.base()
+        watched = bool(self.config.get("panel_show"))
         if self.steady >= 2:
-            wanted = max(base, int(self.config.get("interval_steady_ms", 8000)))
+            wanted = max(base, int(self.config.get("interval_steady_ms", 8000 if watched else 30000)))
         elif self.empty >= 3:
-            wanted = max(base, int(self.config.get("interval_idle_ms", 5000)))
+            wanted = max(base, int(self.config.get("interval_idle_ms", 5000 if watched else 30000)))
         else:
             wanted = base
         if self.timer.interval() != wanted:
@@ -275,6 +283,7 @@ class Tray:
             store.save_config(self.panel.config)
         except OSError:
             pass
+        self.panel.pace()
         self.panel.update()
 
     def blocked(self):
@@ -323,7 +332,7 @@ class Tray:
     def map_closed(self):
         if self.window is None and not self.capturing and not self.held:
             self.panel.show()
-            self.panel.timer.start(self.panel.config["interval_ms"])
+            self.panel.timer.start(self.panel.base())
 
     def pause(self):
         self.panel.timer.stop()
@@ -339,7 +348,7 @@ class Tray:
         self.held = False
         self.panel.place()
         self.panel.show()
-        self.panel.timer.start(self.panel.config["interval_ms"])
+        self.panel.timer.start(self.panel.base())
 
     def calibrate(self):
         if self.held or self.window is not None or self.capturing:
@@ -437,7 +446,7 @@ class Tray:
     def grab_map(self):
         shot = self.panel.screen_.grabWindow(0)
         self.panel.show()
-        self.panel.timer.start(self.panel.config["interval_ms"])
+        self.panel.timer.start(self.panel.base())
         box = mapimage.parchment(ocr.to_array(shot.toImage()))
         if box is None:
             tell("지도 화면 저장", "지도 전체가 보이지 않아요. 게임에서 지도를 열고 끝까지 축소한 뒤 다시 눌러 주세요.")
@@ -471,7 +480,7 @@ class Tray:
         self.window = None
         if (self.big is None or not self.big.isVisible()) and not self.held and not self.capturing:
             self.panel.show()
-            self.panel.timer.start(self.panel.config["interval_ms"])
+            self.panel.timer.start(self.panel.base())
         if not saved:
             tell("지도 위치 찍기", "저장하지 않았어요.")
 

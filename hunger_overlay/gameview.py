@@ -7,6 +7,7 @@ from . import capture, gamemap, layers, mapview, ocr, store
 
 GAME_LAYERS = ["extraction", "boss", "dungeon_entrance", "door_locked", "quest"]
 MISSES = 3
+HISTORY = 4
 
 
 class Overlay(mapview.MapWindow):
@@ -110,6 +111,7 @@ class Watcher(QObject):
         self.misses = 0
         self.busy = False
         self.seen = None
+        self.history = []
         self.thread = QThread(self)
         self.looker = Looker()
         self.looker.moveToThread(self.thread)
@@ -137,6 +139,8 @@ class Watcher(QObject):
         found = self.grab()
         if found is None:
             return
+        if self.overlay is None or not self.overlay.isVisible():
+            self.history = (self.history + [self.quest_region()])[-HISTORY:]
         image, factor = found
         seen = capture.thumb(image)
         showing = self.overlay is not None and self.overlay.isVisible() and self.misses == 0
@@ -146,6 +150,12 @@ class Watcher(QObject):
         self.seen = seen
         self.busy = True
         self.ask.emit(image, factor, self.overlay.zone if self.overlay is not None and self.overlay.isVisible() else "")
+
+    def quest_region(self):
+        try:
+            return ocr.grab(self.panel.screen_, self.panel.config["region"])
+        except Exception:
+            return None
 
     def grab(self):
         screen = self.panel.screen_
@@ -180,6 +190,10 @@ class Watcher(QObject):
         self.overlay.setGeometry(self.panel.screen_.geometry())
         self.overlay.aim(zone, affine, list(self.panel.results or self.panel.last))
         if not self.overlay.isVisible():
+            for frame in self.history[:-1]:
+                if frame is not None:
+                    self.panel.ask("before", frame)
+            self.history = []
             self.overlay.show()
             self.timer.setInterval(int(self.panel.config.get("game_map_fast_ms", 80)))
 
