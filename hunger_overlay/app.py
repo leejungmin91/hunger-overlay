@@ -29,7 +29,10 @@ class Worker(QObject):
         try:
             if self.reader is None:
                 self.reader = ocr.Reader(self.config["language"], int(self.config.get("ocr_threads", 1)))
-            self.done.emit(mode, match.split(self.reader.rows(image)))
+            began = time.perf_counter()
+            rows = self.reader.rows(image)
+            capture.meter.add("read", time.perf_counter() - began)
+            self.done.emit(mode, match.split(rows))
         except Exception as error:
             self.done.emit(mode, error)
 
@@ -167,6 +170,9 @@ class Panel(QWidget):
         self.pace()
         self.update()
 
+    def reveal(self):
+        self.setVisible(bool(self.config.get("panel_show")))
+
     def base(self):
         return int(self.config["interval_ms"]) if self.config.get("panel_show") else int(self.config.get("quest_ms", 15000))
 
@@ -284,6 +290,7 @@ class Tray:
         except OSError:
             pass
         self.panel.pace()
+        self.panel.reveal()
         self.panel.update()
 
     def blocked(self):
@@ -331,7 +338,7 @@ class Tray:
 
     def map_closed(self):
         if self.window is None and not self.capturing and not self.held:
-            self.panel.show()
+            self.panel.reveal()
             self.panel.timer.start(self.panel.base())
 
     def pause(self):
@@ -347,7 +354,7 @@ class Tray:
         self.window = None
         self.held = False
         self.panel.place()
-        self.panel.show()
+        self.panel.reveal()
         self.panel.timer.start(self.panel.base())
 
     def calibrate(self):
@@ -445,7 +452,7 @@ class Tray:
 
     def grab_map(self):
         shot = self.panel.screen_.grabWindow(0)
-        self.panel.show()
+        self.panel.reveal()
         self.panel.timer.start(self.panel.base())
         box = mapimage.parchment(ocr.to_array(shot.toImage()))
         if box is None:
@@ -479,7 +486,7 @@ class Tray:
     def marked(self, saved):
         self.window = None
         if (self.big is None or not self.big.isVisible()) and not self.held and not self.capturing:
-            self.panel.show()
+            self.panel.reveal()
             self.panel.timer.start(self.panel.base())
         if not saved:
             tell("지도 위치 찍기", "저장하지 않았어요.")
@@ -646,7 +653,7 @@ def run():
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     panel = Panel(store.load_config())
-    panel.show()
+    panel.reveal()
     tray = Tray(app, panel)
     from . import gameview, hotkey
 
@@ -658,6 +665,9 @@ def run():
     if sys.platform == "win32" and not key.registered:
         tray.icon.showMessage("큰 지도", f"단축키 {panel.config.get('map_hotkey')}를 쓸 수 없어요. 트레이 메뉴로 여세요.")
     app.aboutToQuit.connect(key.close)
+    log = QTimer()
+    log.timeout.connect(lambda: store.note_load(capture.meter.line()))
+    log.start(60000)
     app.aboutToQuit.connect(panel.stop)
     app.aboutToQuit.connect(lambda: tray.job is not None and tray.job.wait())
     if not (store.DATA / store.SITE).exists():

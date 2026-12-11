@@ -48,7 +48,7 @@ The menu is in Korean; the table under "Tray menu" gives each item in English.
 
 ## Using it in game
 
-- **On the game map (M):** open the map as usual. Within about a second the overlay recognises the zone by matching
+- **On the game map (M):** open the map as usual. Within a second or two the overlay recognises the zone by matching
   the screen against the wiki map, and draws the markers on top. They follow when you zoom or drag, a little late,
   because they follow the captured screen. Hover a marker for a tooltip. Turn this off with **게임 지도(M) 위에
   표시**. The game shows its map only for zones whose map item you have studied.
@@ -57,7 +57,7 @@ The menu is in Korean; the table under "Tray menu" gives each item in English.
   to zoom, drag to pan, and click a numbered group to zoom into it. Press Ctrl+M again to close it. It never takes
   keyboard focus, so the game keeps its sound and input.
 - **Quest panel:** hidden by default. **퀘스트 글자 창 보이기/숨기기** shows a small click-through panel with the
-  remaining steps and your notes.
+  remaining steps and your notes. While it is hidden, the program has no window over the game at all.
 
 Nearby markers are grouped into one circle with a count. Tracked quest spots get a coloured ring with the quest's
 number. Containers that drop the items you need get a coloured shape for each container type.
@@ -71,8 +71,12 @@ Reading quest text (OCR) is the heaviest part, so it runs rarely:
 - Nothing is read while the markers are on the game map. When the map opens, the quest area captured in the seconds
   before is read once, so the markers match the tracker as it was just before you pressed M.
 - If the quest area has not changed, the last reading is reused, with a fresh read at least every 30 s.
-- OCR runs on one CPU core. Checking whether the game map is open takes one small screen copy and about 15 ms each
-  second.
+- OCR and map matching each run on one CPU core. Once a second the program copies a small picture of the screen.
+  While that picture keeps changing (you are moving), it is compared with the map only every third time; once it
+  stands still, it is compared at once.
+- Every minute the program adds one line to `data\load.log` with how long its screen copies (`capture`), map
+  comparisons (`match`) and quest reads (`read`) took, and how many comparisons it skipped (`moving`). If the game
+  feels slower with the overlay running, that file shows what the overlay was doing.
 
 ## Tray menu
 

@@ -45,6 +45,7 @@ class Matcher:
     def __init__(self, zones):
         import cv2
 
+        cv2.setNumThreads(1)
         self.orb = cv2.ORB_create(4000)
         self.look = cv2.ORB_create(SCREEN_FEATURES)
         self.pairs = cv2.BFMatcher(cv2.NORM_HAMMING)

@@ -164,11 +164,12 @@ class StillTest(unittest.TestCase):
         watcher.timer = QTimer()
         watcher.panel, watcher.overlay, watcher.misses, watcher.busy, watcher.seen = panel, shown, 0, False, None
         watcher.history = []
+        watcher.skipped = 0
         watcher.blocked = lambda: False
         watcher.looker = type("L", (), {"matcher": None, "fresh": False})()
         watcher.ask = type("A", (), {"emit": lambda self, image, factor, zone: None})()
         watcher.quest_region = lambda: next(regions)
-        frames = iter([numpy.full((54, 96, 3), v, numpy.uint8) for v in (10, 60, 110, 160)])
+        frames = iter([numpy.full((54, 96, 3), v, numpy.uint8) for v in (10, 10, 10, 10)])
         watcher.grab = lambda: (next(frames), 1.0)
         watcher.tick()
         watcher.busy = False
@@ -218,6 +219,7 @@ class StillTest(unittest.TestCase):
         watcher.panel = type("P", (), {"results": [], "last": ["kept"], "config": {}})()
         watcher.blocked, watcher.busy, watcher.seen, watcher.overlay, watcher.misses = (lambda: False), False, None, shown, 0
         watcher.history = []
+        watcher.skipped = 0
         watcher.quest_region = lambda: None
         watcher.looker = type("L", (), {"matcher": None, "fresh": False})()
         watcher.grab = lambda: (still, 1.0)
@@ -247,6 +249,56 @@ class StillTest(unittest.TestCase):
         self.assertIsNone(watcher.seen)
         tick()
         self.assertEqual(len(asked), 5)
+
+    def test_a_moving_screen_is_matched_only_every_third_look_until_it_stops(self):
+        from PyQt6.QtCore import QTimer
+
+        from hunger_overlay import capture, gameview
+
+        values = iter([10, 60, 110, 160, 210, 210, 60])
+        asked = []
+        watcher = gameview.Watcher.__new__(gameview.Watcher)
+        gameview.QObject.__init__(watcher)
+        watcher.timer = QTimer()
+        watcher.panel = type("P", (), {"results": [], "last": [], "config": {}})()
+        watcher.blocked, watcher.busy, watcher.seen, watcher.overlay, watcher.misses = (lambda: False), False, None, None, 0
+        watcher.history, watcher.skipped = [], 0
+        watcher.quest_region = lambda: None
+        watcher.looker = type("L", (), {"matcher": None, "fresh": False})()
+        watcher.grab = lambda: (numpy.full((54, 96, 3), next(values), numpy.uint8), 1.0)
+        watcher.ask = type("A", (), {"emit": lambda self, image, factor, zone: asked.append(int(image[0, 0, 0]))})()
+        capture.meter.line()
+        for _ in range(6):
+            watcher.tick()
+            watcher.busy = False
+        self.assertEqual(asked, [10, 160, 210])
+        watcher.looker.fresh = True
+        watcher.tick()
+        self.assertEqual(asked, [10, 160, 210, 60])
+        line = capture.meter.line()
+        self.assertIn("capture 7x", line)
+        self.assertIn("moving 3x", line)
+        self.assertEqual(capture.meter.line(), "")
+
+    def test_load_log_keeps_the_newest_lines(self):
+        import tempfile
+        from pathlib import Path
+
+        from hunger_overlay import store
+
+        old = store.DATA
+        with tempfile.TemporaryDirectory() as folder:
+            store.DATA = Path(folder) / "data"
+            try:
+                store.note_load("")
+                self.assertFalse((store.DATA / "load.log").exists())
+                for number in range(store.LOAD_LINES + 5):
+                    store.note_load(f"capture {number}x")
+                lines = (store.DATA / "load.log").read_text(encoding="utf-8").splitlines()
+                self.assertEqual(len(lines), store.LOAD_LINES + 1)
+                self.assertTrue(lines[-1].endswith(f"capture {store.LOAD_LINES + 4}x"))
+            finally:
+                store.DATA = old
 
 if __name__ == "__main__":
     unittest.main()

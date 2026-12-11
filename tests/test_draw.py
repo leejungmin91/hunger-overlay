@@ -254,6 +254,9 @@ class FakePanel:
     def pace(self):
         pass
 
+    def reveal(self):
+        self.visible = bool(self.config.get("panel_show"))
+
     def show(self):
         self.visible = True
 
@@ -296,20 +299,35 @@ class TrayMapTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             store.CONFIG = Path(folder) / "config.json"
             try:
+                panel.reveal()
+                self.assertFalse(panel.visible)
                 tray.toggle()
                 self.assertEqual(painted, [True])
+                self.assertTrue(panel.visible)
                 tray.toggle()
                 self.assertEqual(painted, [True, False])
+                self.assertFalse(panel.visible)
             finally:
                 store.CONFIG = old
         shown = overlay.Panel.__new__(overlay.Panel)
         shown.config = {"panel_show": False}
         self.assertIsNone(overlay.Panel.paintEvent(shown, None))
+        real = overlay.Panel.__new__(overlay.Panel)
+        overlay.QWidget.__init__(real)
+        real.config = {"panel_show": False}
+        real.show()
+        real.reveal()
+        self.assertFalse(real.isVisible())
+        real.config["panel_show"] = True
+        real.reveal()
+        self.assertTrue(real.isVisible())
+        real.hide()
 
     def test_map_panel_calibrate_and_capture_do_not_overlap(self):
         from hunger_overlay import app as overlay
 
         panel = FakePanel()
+        panel.config["panel_show"] = True
         tray = overlay.Tray.__new__(overlay.Tray)
         tray.app, tray.panel, tray.window, tray.big, tray.held, tray.capturing, tray.shot, tray.job = self.app, panel, None, None, False, False, None, None
         hidden = []

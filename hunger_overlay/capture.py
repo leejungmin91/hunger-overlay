@@ -1,4 +1,5 @@
 import sys
+import threading
 
 import numpy
 
@@ -57,6 +58,25 @@ def shrunk(left, top, width, height, wide):
         gdi32.DeleteObject(bitmap)
         gdi32.DeleteDC(memory)
         user32.ReleaseDC(None, screen)
+
+
+class Meter:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.kept = {}
+
+    def add(self, name, seconds):
+        with self.lock:
+            count, total, most = self.kept.get(name, (0, 0.0, 0.0))
+            self.kept[name] = (count + 1, total + seconds, max(most, seconds))
+
+    def line(self):
+        with self.lock:
+            kept, self.kept = self.kept, {}
+        return "  ".join(f"{name} {count}x avg {total / count * 1000:.0f}ms max {most * 1000:.0f}ms" for name, (count, total, most) in sorted(kept.items()))
+
+
+meter = Meter()
 
 
 def thumb(image):

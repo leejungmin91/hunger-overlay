@@ -31,6 +31,7 @@ def save_config(config):
 
 
 SITE = "site.json"
+LOAD_LINES = 240
 cache = {}
 
 
@@ -149,6 +150,20 @@ def ensure_own(names):
     if added:
         save_quests(added + own)
     return len(added)
+
+
+def note_load(line):
+    if not line:
+        return
+    import time
+
+    try:
+        DATA.mkdir(parents=True, exist_ok=True)
+        path = DATA / "load.log"
+        old = path.read_text(encoding="utf-8").splitlines()[-LOAD_LINES:] if path.exists() else []
+        path.write_text("\n".join(old + [time.strftime("%Y-%m-%d %H:%M  ") + line]) + "\n", encoding="utf-8")
+    except OSError:
+        pass
 
 
 def ensure():

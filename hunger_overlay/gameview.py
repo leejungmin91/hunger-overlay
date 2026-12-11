@@ -1,4 +1,5 @@
 import sys
+import time
 
 from PyQt6.QtCore import QObject, QPointF, QRectF, Qt, QThread, QTimer, pyqtSignal
 from PyQt6.QtGui import QCursor, QPainter
@@ -8,6 +9,7 @@ from . import capture, gamemap, layers, mapview, ocr, store
 GAME_LAYERS = ["extraction", "boss", "dungeon_entrance", "door_locked", "quest"]
 MISSES = 3
 HISTORY = 4
+SKIPS = 2
 
 
 class Overlay(mapview.MapWindow):
@@ -90,7 +92,9 @@ class Looker(QObject):
             if self.matcher is None or self.fresh:
                 self.fresh = False
                 self.matcher = gamemap.load()
+            began = time.perf_counter()
             hit = self.matcher.find(image, prefer or None)
+            capture.meter.add("match", time.perf_counter() - began)
             if hit is not None:
                 zone, affine, count = hit
                 affine = [[value / scale for value in row] for row in affine]
@@ -111,6 +115,7 @@ class Watcher(QObject):
         self.misses = 0
         self.busy = False
         self.seen = None
+        self.skipped = 0
         self.history = []
         self.thread = QThread(self)
         self.looker = Looker()
@@ -136,18 +141,27 @@ class Watcher(QObject):
             return
         if self.looker.matcher is not None and not self.looker.matcher.refs and not self.looker.fresh:
             return
+        began = time.perf_counter()
         found = self.grab()
         if found is None:
             return
-        if self.overlay is None or not self.overlay.isVisible():
+        visible = self.overlay is not None and self.overlay.isVisible()
+        if not visible:
             self.history = (self.history + [self.quest_region()])[-HISTORY:]
+        capture.meter.add("capture", time.perf_counter() - began)
         image, factor = found
         seen = capture.thumb(image)
-        showing = self.overlay is not None and self.overlay.isVisible() and self.misses == 0
-        if showing and capture.same(seen, self.seen) and not self.looker.fresh:
+        still = capture.same(seen, self.seen)
+        if visible and self.misses == 0 and still and not self.looker.fresh:
             self.overlay.aim(self.overlay.zone, self.overlay.affine, list(self.panel.results or self.panel.last))
             return
+        moving = not visible and self.seen is not None and not still and not self.looker.fresh
         self.seen = seen
+        if moving and self.skipped < SKIPS:
+            self.skipped += 1
+            capture.meter.add("moving", 0.0)
+            return
+        self.skipped = 0
         self.busy = True
         self.ask.emit(image, factor, self.overlay.zone if self.overlay is not None and self.overlay.isVisible() else "")
 
@@ -200,6 +214,7 @@ class Watcher(QObject):
     def hide(self):
         self.misses = 0
         self.seen = None
+        self.skipped = 0
         if self.overlay is not None and self.overlay.isVisible():
             self.overlay.hide()
         if hasattr(self, "timer"):
